@@ -1,0 +1,15 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: kubeshield
+networking:
+  # Kind ships kindnet, which does NOT enforce NetworkPolicy. We turn it off and
+  # install Cilium instead, otherwise default-deny would silently do nothing.
+  disableDefaultCNI: true
+  # Explicit subnets so Cilium and the cluster agree (see versions.env).
+  podSubnet: "10.244.0.0/16"
+  serviceSubnet: "10.96.0.0/16"
+  # Cilium replaces kube-proxy later if we want; keep kube-proxy for now (simpler).
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

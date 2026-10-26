@@ -1,0 +1,14 @@
+# Helm values for Cilium on kind.
+ipam:
+  # Cilium hands out pod IPs itself, from the same range as kind-config.yaml.
+  mode: cluster-pool
+  operator:
+    clusterPoolIPv4PodCIDRList:
+      - 10.244.0.0/16
+    clusterPoolIPv4MaskSize: 24
+# One operator is enough for a 3-node lab (chart default is 2, which wastes memory).
+operator:
+  replicas: 1
+# Hubble (flow observability) is switched on in Phase 4, not now.
+hubble:
+  enabled: false

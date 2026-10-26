@@ -1,0 +1,31 @@
+SHELL := /usr/bin/env bash
+.DEFAULT_GOAL := help
+
+.PHONY: help up down baseline harden attack report test lint
+
+help: ## List targets
+	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
+
+up: ## Create the kind cluster and install Cilium
+	@bash scripts/up.sh
+
+down: ## Delete the kind cluster
+	@bash scripts/down.sh
+
+baseline: ## (Phase 1) Apply the insecure state
+	@echo "Not implemented yet: Phase 1"; exit 1
+
+harden: ## (Phase 2+) Apply the hardening layers
+	@echo "Not implemented yet: Phase 2"; exit 1
+
+attack: ## (Phase 2+) Run the attack suite for the current state
+	@echo "Not implemented yet: Phase 2"; exit 1
+
+report: ## (Phase 6) Full cycle and report
+	@echo "Not implemented yet: Phase 6"; exit 1
+
+lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
+	shellcheck -x -P SCRIPTDIR scripts/*.sh
+	yamllint cluster
+
+test: lint ## Phase 0: lint only. Grows with each phase.
