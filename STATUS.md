@@ -1,31 +1,32 @@
 # KubeShield status
 
-Last updated: 2026-10-26 (session 1)
+Last updated: 2026-10-26 (session 2)
 
 ## Current phase
-Phase 0: Foundation. State: done
+Phase 1: Anatomy, audit log and the baseline app. State: in progress (session 1 of 2 done)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
 
 ## This session
-- Wrote versions.env, kind config (1 control plane + 2 workers, default CNI disabled), Cilium values, scripts/{common,up,down}.sh with context guard, Makefile, repo files, concepts.md, decision 001
-- Installed shellcheck, yamllint, kubeconform (Windows) and make, kind, helm (WSL Ubuntu); all commands run from WSL
-- Acceptance test (run by the owner in WSL): `make lint` clean; `make up` gave 3 Ready nodes and 3 Running Cilium pods; second `make up` did not fail; `make down` removed the cluster; `kind get clusters` then empty
+- Wrote cluster/audit-policy.yaml and mounted it into the control plane through kind-config.yaml (API server audit flags via a kubeadm patch); up.sh now runs from the repo root because the mount path is relative
+- Wrote app/base (namespace shop, frontend/backend/database Deployments and Services, fake db Secret); added kube-system pod notes to docs/concepts.md (draft, owner to rewrite)
+- Verified from WSL after `make down && make up`: 3 Ready nodes, API server shows the 5 --audit-* flags, `kubectl apply -k app/base` gave 3 rolled-out Deployments, audit log holds the frontend Deployment create at level Request, the Secret read is level Metadata and the fake password appears 0 times in the log
+- Phase 1 acceptance test (make baseline + make test finding the audit entry) is NOT done yet: it needs session 2
 
 ## Decisions
-- Cilium instead of kindnet: docs/decisions/001-cilium-instead-of-kindnet.md
-- Work from WSL Ubuntu, not PowerShell: Makefile and scripts are bash
-- HELM_VERSION pinned to v4.3.1, the version actually tested (first guess v3.19.0 was never used)
+- Audit policy: Secrets and ConfigMaps at Metadata (first rule), watches/health/leases dropped, Request level for pods, pods/exec, ServiceAccounts, workloads and RBAC objects, Metadata for everything else
+- Audit log stays inside the control-plane node (/var/log/kubernetes/audit/audit.log), read with docker exec; no host log mount (avoids WSL/Windows path and permission problems)
+- Base image tags verified with docker manifest inspect: postgres:16.10-alpine, python:3.13.7-alpine, nginx:1.29.1-alpine (to be moved into versions.env or noted there)
 
 ## Problems and open questions
-- Local shellcheck in WSL is 0.9.0 (apt), Windows one is 0.11.0; not pinned in versions.env
-- `make test` currently only runs lint; the context guard is only exercised once the cluster exists
+- First `make up` failed: kubeadm "cannot unmarshal array into ... extraArgs of type map[string]string". Cause: kind v0.30 generates kubeadm v1beta3 (map form), I had written the v1beta4 list form. Fixed in kind-config.yaml, cluster then came up
+- Image tags are not yet in versions.env (CLAUDE.md rule 9)
 
 ## Concepts to review in the Claude Project
-- CNI, NetworkPolicy enforcement (API stores policies, the CNI enforces them), kind node networking, idempotent scripts, context guard
-- Check question: Why is the default network plugin disabled, and what would silently go wrong with NetworkPolicy if it were not? (answered in docs/concepts.md, corrected by Claude Code: default-deny is standard NetworkPolicy, not a Cilium feature)
-- Double check: the version numbers in versions.env were chosen from memory and worked on the first run
+- Audit policy rule order (first match wins), audit levels, why Secrets are Metadata only, static pods and extraVolumes, kubeadm config versions
+- Check question (Phase 1, not asked yet): Trace a kubectl apply of a Deployment to a running container, step by step
+- Double check: the kube-system descriptions in docs/concepts.md were written by Claude Code
 
 ## Next
-- Phase 1: audit policy, mount into kind config, recreate cluster, then app/base. First task: write cluster/audit-policy.yaml
+- Phase 1 session 2: first task is app/overlays/insecure (flaws marked INSECURE ON PURPOSE), then scripts/baseline.sh, the audit/etcd exercise and the `make test` audit check
