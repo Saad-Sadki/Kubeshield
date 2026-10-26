@@ -1,0 +1,50 @@
+# Tier 3: the database. The password below is an obviously fake value.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+  namespace: shop
+type: Opaque
+stringData:
+  POSTGRES_USER: shop
+  POSTGRES_PASSWORD: not-a-real-password-fake-1234
+  POSTGRES_DB: shop
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database
+  namespace: shop
+  labels:
+    app: database
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: database
+  template:
+    metadata:
+      labels:
+        app: database
+        tier: db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16.10-alpine
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: db-credentials
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database
+  namespace: shop
+spec:
+  selector:
+    app: database
+  ports:
+    - port: 5432
+      targetPort: 5432

@@ -26,6 +26,6 @@ report: ## (Phase 6) Full cycle and report
 
 lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
 	shellcheck -x -P SCRIPTDIR scripts/*.sh
-	yamllint cluster
+	yamllint cluster app
 
 test: lint ## Phase 0: lint only. Grows with each phase.
