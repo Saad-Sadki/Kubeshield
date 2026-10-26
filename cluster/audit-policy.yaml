@@ -1,0 +1,40 @@
+apiVersion: audit.k8s.io/v1
+kind: Policy
+# Skip the RequestReceived stage: it duplicates every request and carries no result.
+omitStages:
+  - "RequestReceived"
+# Rules are evaluated top to bottom. The FIRST matching rule decides the level.
+rules:
+  # 1. Secrets, ConfigMaps and token reviews: metadata only, so contents are never logged.
+  #    This rule must stay above every Request-level rule below.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "configmaps"]
+      - group: "authentication.k8s.io"
+        resources: ["tokenreviews"]
+
+  # 2. Drop noise that would bury the evidence: health probes, long-running watches
+  #    and leader-election leases.
+  - level: None
+    nonResourceURLs: ["/healthz*", "/livez*", "/readyz*", "/version"]
+  - level: None
+    verbs: ["watch"]
+  - level: None
+    resources:
+      - group: "coordination.k8s.io"
+        resources: ["leases"]
+
+  # 3. Creation and changes of pods, workloads and RBAC objects: record the full request body.
+  - level: Request
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+    resources:
+      - group: ""
+        resources: ["pods", "pods/exec", "pods/attach", "serviceaccounts", "serviceaccounts/token"]
+      - group: "apps"
+        resources: ["deployments", "daemonsets", "statefulsets", "replicasets"]
+      - group: "rbac.authorization.k8s.io"
+        resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
+
+  # 4. Everything else (including reads): who, what, when, and the response code.
+  - level: Metadata

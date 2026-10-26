@@ -7,6 +7,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 require_tools kind kubectl helm
 
 # 1. Create the cluster only if it does not exist yet (makes a second run a no-op).
+#    kind-config.yaml mounts cluster/audit-policy.yaml by a path relative to the current
+#    directory, so always run from the repo root.
+cd "${REPO_ROOT}"
 if kind get clusters | grep -qx "${CLUSTER_NAME}"; then
   echo "Cluster '${CLUSTER_NAME}' already exists, skipping creation."
 else
