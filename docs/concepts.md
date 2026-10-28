@@ -33,3 +33,13 @@ Cluster add-ons:
 - `cilium-operator`: cluster-wide Cilium housekeeping (IP address management, cleaning up resources).
 
 Not in the list: the `kubelet` (it runs as a service on each node and starts the containers) and the container runtime.
+
+### What is stored in etcd (observed, written by Claude Code)
+
+Read with `etcdctl` inside the etcd pod, using the certificates in `/etc/kubernetes/pki/etcd`.
+
+- Keys follow `/registry/<resource>/<namespace>/<name>`, for example `/registry/deployments/shop/frontend`.
+- The value is protobuf (it starts with the bytes `k8s`), not plain JSON, but the strings inside are readable.
+- The `kubectl.kubernetes.io/last-applied-configuration` annotation added by `kubectl apply` is stored too.
+- Secrets are stored unencrypted: the fake password `not-a-real-password-fake-1234` is visible in clear text in `/registry/secrets/shop/db-credentials`, twice (the data itself and the last-applied annotation). Anyone who can read etcd or its disk reads every Secret. Encryption at rest is extension E3.
+- The audit log is different: Secret requests are logged at Metadata level, and the password appears 0 times in it.
