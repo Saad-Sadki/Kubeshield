@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Shared helpers for the attack scripts. Source this file; do not run it.
+# shellcheck shell=bash
+#
+# The one rule that matters: a test that fails for the wrong reason must never count as a block.
+#   ALLOWED  the command succeeded AND its goal marker appeared in the output
+#   BLOCKED  the command failed AND the output shows a denial by a control (a pattern the attack
+#            script supplies, and which must name the attacking identity or the control)
+#   ERROR    everything else: timeout, NotFound, typo, missing tool, success without the marker
+# ERROR makes the script exit non-zero, so a broken attack fails the run instead of looking safe.
+
+# shellcheck source=../scripts/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/common.sh"
+
+RESULTS_DIR="${REPO_ROOT}/results"
+NAMESPACE=shop
+
+VERDICT=""
+EVIDENCE=""
+ATTACK_ID=""
+ATTACK_NAME=""
+ATTACK_STATE=""
+ATTACK_RECORDED=0
+ATTACK_CLEANUP=""   # name of a function the attack script defines; run on every exit
+ERR_LINE=""
+
+# The namespace label kubeshield.io/state is set by the overlays (baseline or hardened), so every
+# result is stamped with the state the cluster is really in, not the state someone remembers.
+current_state() {
+  local state
+  state="$(kubectl get namespace "${NAMESPACE}" -o jsonpath='{.metadata.labels.kubeshield\.io/state}')"
+  case "${state}" in
+    baseline | hardened) echo "${state}" ;;
+    *) echo "ABORT: namespace ${NAMESPACE} has state label '${state}'; run make baseline or make harden." >&2
+       return 1 ;;
+  esac
+}
+
+# classify RC OUTPUT GOAL_REGEX BLOCK_REGEX
+# Sets VERDICT and EVIDENCE. Regexes are extended regular expressions.
+classify() {
+  local rc="$1" out="$2" goal="$3" block="$4" line
+  if [[ "${rc}" -eq 0 ]]; then
+    if [[ "${out}" =~ ${goal} ]]; then
+      VERDICT=ALLOWED
+      EVIDENCE="goal reached: ${BASH_REMATCH[0]}"
+    else
+      VERDICT=ERROR
+      EVIDENCE="command succeeded but the goal marker was not seen: ${out:0:300}"
+    fi
+  else
+    line="$(grep -E -m1 -- "${block}" <<<"${out}" || true)"
+    if [[ -n "${line}" ]]; then
+      VERDICT=BLOCKED
+      EVIDENCE="${line:0:500}"
+    else
+      VERDICT=ERROR
+      EVIDENCE="command failed (exit ${rc}) without a recognised denial: ${out:0:300}"
+    fi
+  fi
+}
+
+# forbidden_regex IDENTITY: an API server denial that names the identity that was refused.
+# Matching the identity is what separates "RBAC refused dev-user" from any other Forbidden
+# (for example a failure in our own setup step running as admin).
+forbidden_regex() {
+  printf '%s' "\\(Forbidden\\).*${1//./\\.}"
+}
+
+# Append one JSON line to results/<state>.jsonl. The JSON is built by python so that quotes and
+# newlines in the evidence cannot produce invalid JSON.
+record_result() {
+  mkdir -p "${RESULTS_DIR}"
+  python3 -I -c '
+import json, sys, datetime
+attack, name, state, result, evidence = sys.argv[1:6]
+print(json.dumps({
+    "attack": attack, "name": name, "state": state, "result": result, "evidence": evidence,
+    "time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+}))
+' "${ATTACK_ID}" "${ATTACK_NAME}" "${ATTACK_STATE}" "${VERDICT}" "${EVIDENCE}" \
+    >>"${RESULTS_DIR}/${ATTACK_STATE}.jsonl"
+}
+
+# finish: record the verdict, print it, and exit. stdout gets exactly one line; details go to stderr.
+finish() {
+  record_result
+  ATTACK_RECORDED=1
+  echo "[${ATTACK_ID} ${ATTACK_NAME}] state=${ATTACK_STATE} ${VERDICT}: ${EVIDENCE}" >&2
+  echo "${VERDICT}"
+  [[ "${VERDICT}" != ERROR ]] || exit 1
+  exit 0
+}
+
+# Runs on every exit. If the script ended without reaching finish (a command failed under set -e,
+# a tool is missing, ...) the attempt is recorded as ERROR, never as BLOCKED.
+on_exit() {
+  local code="$1"
+  if [[ -n "${ATTACK_CLEANUP}" ]]; then
+    "${ATTACK_CLEANUP}" || true
+  fi
+  if [[ "${ATTACK_RECORDED}" -eq 0 ]]; then
+    VERDICT=ERROR
+    EVIDENCE="script stopped before a verdict (exit ${code}, line ${ERR_LINE:-unknown})"
+    ATTACK_RECORDED=1
+    if [[ -n "${ATTACK_STATE}" ]]; then
+      record_result || true
+    fi
+    echo "[${ATTACK_ID} ${ATTACK_NAME}] ${VERDICT}: ${EVIDENCE}" >&2
+    echo "ERROR"
+    exit 1
+  fi
+}
+
+# attack_init ID NAME: first call in every attack script. Guard, tools, state, exit handling.
+attack_init() {
+  ATTACK_ID="$1"
+  ATTACK_NAME="$2"
+  set -o errtrace
+  trap 'ERR_LINE=${LINENO}' ERR
+  trap 'on_exit $?' EXIT
+  require_tools kubectl python3
+  guard_context
+  ATTACK_STATE="$(current_state)"
+}

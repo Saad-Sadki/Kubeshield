@@ -25,8 +25,9 @@ report: ## (Phase 6) Full cycle and report
 	@echo "Not implemented yet: Phase 6"; exit 1
 
 lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
-	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh
+	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh attacks/*.sh
 	yamllint cluster app
 
-test: lint ## Lint, then check the audit log. Grows with each phase.
+test: lint ## Lint, verdict-logic self-test, then check the audit log. Grows with each phase.
+	@bash tests/lib-test.sh
 	@bash tests/audit-check.sh
