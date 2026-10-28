@@ -1,32 +1,33 @@
 # KubeShield status
 
-Last updated: 2026-10-26 (session 2)
+Last updated: 2026-10-28 (session 3)
 
 ## Current phase
-Phase 1: Anatomy, audit log and the baseline app. State: in progress (session 1 of 2 done)
+Phase 2: RBAC and ServiceAccounts. State: in progress (session 1 of 2 done)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
+- Phase 1: acceptance test passed (2026-10-28): `make baseline` left frontend, backend and database Running in `shop`, and `make test` printed `PASS: audit entry ...: kubernetes-admin created deployment shop/frontend (HTTP 201)`
 
 ## This session
-- Wrote cluster/audit-policy.yaml and mounted it into the control plane through kind-config.yaml (API server audit flags via a kubeadm patch); up.sh now runs from the repo root because the mount path is relative
-- Wrote app/base (namespace shop, frontend/backend/database Deployments and Services, fake db Secret); added kube-system pod notes to docs/concepts.md (draft, owner to rewrite)
-- Verified from WSL after `make down && make up`: 3 Ready nodes, API server shows the 5 --audit-* flags, `kubectl apply -k app/base` gave 3 rolled-out Deployments, audit log holds the frontend Deployment create at level Request, the Secret read is level Metadata and the fake password appears 0 times in the log
-- Phase 1 acceptance test (make baseline + make test finding the audit entry) is NOT done yet: it needs session 2
+- Wrote `attacks/lib.sh`: context guard, state read from the `kubeshield.io/state` namespace label, `classify` (ALLOWED needs exit 0 and the goal marker; BLOCKED needs a non-zero exit and a denial naming the attacker; everything else ERROR), JSON-lines result recording in `results/<state>.jsonl`, an EXIT handler that turns a script dying early into ERROR
+- Wrote attacks 01 (token read from inside the backend pod), 03 (dev-user creates a cluster-admin binding), 08 (dev-user execs into the database pod); added `dev-user` (wildcard RBAC verbs, pods/exec) to the insecure overlay
+- Added `tests/lib-test.sh` (no cluster needed) to `make test`: 19 cases including timeout, NotFound, wrong-identity Forbidden and missing tool, which must all be ERROR
+- Acceptance for this session (red step): `make baseline`, `make test` (green), then attacks 01, 03, 08 run twice in a row from WSL: all ALLOWED, exit 0, no leftover binding. 08 also reported ERROR (not BLOCKED) while the database pod was down, as intended
 
 ## Decisions
-- Audit policy: Secrets and ConfigMaps at Metadata (first rule), watches/health/leases dropped, Request level for pods, pods/exec, ServiceAccounts, workloads and RBAC objects, Metadata for everything else
-- Audit log stays inside the control-plane node (/var/log/kubernetes/audit/audit.log), read with docker exec; no host log mount (avoids WSL/Windows path and permission problems)
-- Base image tags verified with docker manifest inspect: postgres:16.10-alpine, python:3.13.7-alpine, nginx:1.29.1-alpine (to be moved into versions.env or noted there)
+- Attacks act as `dev-user` through `kubectl --as=` impersonation; verdict rules in `docs/decisions/002-attack-identities-and-verdicts.md`
+- Result state comes from a namespace label set by the overlays, so a result cannot be stamped with the wrong state
 
 ## Problems and open questions
-- First `make up` failed: kubeadm "cannot unmarshal array into ... extraArgs of type map[string]string". Cause: kind v0.30 generates kubeadm v1beta3 (map form), I had written the v1beta4 list form. Fixed in kind-config.yaml, cluster then came up
-- Image tags are not yet in versions.env (CLAUDE.md rule 9)
+- After Docker Desktop was restarted, pods hung and `make baseline` timed out. Cause: the `latest` tags default to `imagePullPolicy: Always`, and pulls from Docker Hub failed with `TLS handshake timeout` (curl from the nodes took ~5 s). No manifest was changed; backend and frontend recovered by themselves and the database after about 12 min. The cached image does not help, because `Always` needs the registry
+- Open for session 2: the insecure RBAC (`shop-admin-cluster-admin`, `dev-user-sloppy`) is not labelled `kubeshield.io/hardening`, so `harden.sh` must delete it explicitly or the attacks stay ALLOWED
+- `make` runs only in WSL; wrapping commands in `wsl bash -lc '...'` from Windows expands `$` variables, so pipe a script over stdin
 
 ## Concepts to review in the Claude Project
-- Audit policy rule order (first match wins), audit levels, why Secrets are Metadata only, static pods and extraVolumes, kubeadm config versions
-- Check question (Phase 1, not asked yet): Trace a kubectl apply of a Deployment to a running container, step by step
-- Double check: the kube-system descriptions in docs/concepts.md were written by Claude Code
+- ServiceAccount token as a credential, impersonation (`--as`), the `bind` and `escalate` verbs bypassing the escalation check, why BLOCKED must be told apart from ERROR
+- Check question Phase 1 (trace a `kubectl apply` to a running container): owner's draft is in `docs/concepts.md`; not re-asked this session
+- Check question Phase 2 (asked at the end of session 2): Why is a mounted ServiceAccount token a credential, and why does the scope of a binding (Role versus ClusterRole) matter?
 
 ## Next
-- Phase 1 session 2: first task is app/overlays/insecure (flaws marked INSECURE ON PURPOSE), then scripts/baseline.sh, the audit/etcd exercise and the `make test` audit check
+- Phase 2 session 2: first task is `hardening/10-rbac` (a ServiceAccount per workload, token automount off, minimal backend Role, read-only dev-user Role), then `scripts/harden.sh`, `scripts/rbac-audit.sh` and the hardened overlay. Attacks 01, 03 and 08 must turn BLOCKED
