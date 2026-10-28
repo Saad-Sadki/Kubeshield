@@ -12,8 +12,8 @@ up: ## Create the kind cluster and install Cilium
 down: ## Delete the kind cluster
 	@bash scripts/down.sh
 
-baseline: ## (Phase 1) Apply the insecure state
-	@echo "Not implemented yet: Phase 1"; exit 1
+baseline: ## Remove hardening and apply the insecure state
+	@bash scripts/baseline.sh
 
 harden: ## (Phase 2+) Apply the hardening layers
 	@echo "Not implemented yet: Phase 2"; exit 1
@@ -25,7 +25,8 @@ report: ## (Phase 6) Full cycle and report
 	@echo "Not implemented yet: Phase 6"; exit 1
 
 lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
-	shellcheck -x -P SCRIPTDIR scripts/*.sh
+	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh
 	yamllint cluster app
 
-test: lint ## Phase 0: lint only. Grows with each phase.
+test: lint ## Lint, then check the audit log. Grows with each phase.
+	@bash tests/audit-check.sh

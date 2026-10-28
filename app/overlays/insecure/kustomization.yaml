@@ -1,0 +1,52 @@
+# Baseline state: the shop app with deliberately sloppy defaults.
+# Every insecure line is marked "INSECURE ON PURPOSE" so it is never copied or "fixed" by accident.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - serviceaccount.yaml
+
+# INSECURE ON PURPOSE: the "latest" tag is mutable, so what runs today may differ from tomorrow (attack 06)
+images:
+  - name: nginx
+    newTag: latest
+  - name: python
+    newTag: latest
+  - name: postgres
+    newTag: latest
+
+patches:
+  # Applied to all three Deployments (frontend, backend, database).
+  - target:
+      kind: Deployment
+    patch: |-
+      # INSECURE ON PURPOSE: the API token is mounted into every pod, so a compromised pod holds a credential
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: true
+      # INSECURE ON PURPOSE: root user, writable filesystem, privilege escalation allowed (attack 07)
+      # There are also no resources.requests/limits anywhere: one pod can starve the node (attack 07)
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          runAsUser: 0
+          readOnlyRootFilesystem: false
+          allowPrivilegeEscalation: true
+  # The backend runs as the cluster-admin ServiceAccount.
+  - target:
+      kind: Deployment
+      name: backend
+    patch: |-
+      # INSECURE ON PURPOSE: a web backend has no reason to be cluster-admin
+      - op: add
+        path: /spec/template/spec/serviceAccountName
+        value: shop-admin
+  # The namespace explicitly allows anything, including privileged pods (attack 02).
+  - target:
+      kind: Namespace
+      name: shop
+    patch: |-
+      # INSECURE ON PURPOSE: Pod Security "privileged" means no restrictions at all on pods in this namespace
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1enforce
+        value: privileged
