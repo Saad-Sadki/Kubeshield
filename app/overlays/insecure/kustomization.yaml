@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ../../base
   - serviceaccount.yaml
+  - dev-user.yaml
 
 # INSECURE ON PURPOSE: the "latest" tag is mutable, so what runs today may differ from tomorrow (attack 06)
 images:
@@ -50,3 +51,7 @@ patches:
       - op: add
         path: /metadata/labels/pod-security.kubernetes.io~1enforce
         value: privileged
+      # Not a flaw: the attack scripts read this label to stamp each result with the state it ran in
+      - op: add
+        path: /metadata/labels/kubeshield.io~1state
+        value: baseline

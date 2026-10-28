@@ -1,0 +1,39 @@
+# dev-user: a "developer" identity that is supposed to be low privilege but was given sloppy permissions.
+# Attacks 03 and 08 run as this identity (kubectl --as=system:serviceaccount:shop:dev-user).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dev-user
+  namespace: shop
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dev-user-sloppy
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    # INSECURE ON PURPOSE: pods/exec lets this identity open a shell in any pod (attack 08)
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
+    # INSECURE ON PURPOSE: "*" includes create, plus "bind" and "escalate". Those two verbs switch off
+    # Kubernetes' own escalation check, so this identity can grant itself cluster-admin (attack 03)
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dev-user-sloppy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  # INSECURE ON PURPOSE: bound cluster-wide, so these permissions apply in every namespace, not only shop
+  name: dev-user-sloppy
+subjects:
+  - kind: ServiceAccount
+    name: dev-user
+    namespace: shop
