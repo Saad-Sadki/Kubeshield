@@ -43,3 +43,21 @@ Read with `etcdctl` inside the etcd pod, using the certificates in `/etc/kuberne
 - The `kubectl.kubernetes.io/last-applied-configuration` annotation added by `kubectl apply` is stored too.
 - Secrets are stored unencrypted: the fake password `not-a-real-password-fake-1234` is visible in clear text in `/registry/secrets/shop/db-credentials`, twice (the data itself and the last-applied annotation). Anyone who can read etcd or its disk reads every Secret. Encryption at rest is extension E3.
 - The audit log is different: Secret requests are logged at Metadata level, and the password appears 0 times in it.
+
+### Check question: trace a `kubectl apply` of a Deployment to a running container
+
+(Drafted by Claude Code at the owner's request, from the owner's session notes. To be reread and reworded by the owner.)
+
+Everything goes through the API server. It is the only component that writes to etcd, and the other components never call each other: they watch the API server for work and write their results back to it.
+
+1. **kubectl** reads my YAML and kubeconfig, then sends a `POST` (create) or `PATCH` (update) to the API server over TLS, with my client certificate. It also adds the `last-applied-configuration` annotation.
+2. **Authentication**: the certificate says I am `kubernetes-admin`.
+3. **Authorization (RBAC)**: am I allowed to `create` `deployments` in `shop`? If not: `403`.
+4. **Admission**: mutating admission may change the object, then the schema is validated, then validating admission (Pod Security, Kyverno later) may reject it. Nothing is stored before this passes.
+5. **etcd**: the Deployment is stored at `/registry/deployments/shop/frontend` and I get `201 Created`. The audit log records the request.
+6. **Deployment controller** (in `kube-controller-manager`) sees the new Deployment and creates a ReplicaSet. The **ReplicaSet controller** then creates a Pod object. It is only a record in etcd so far, with no node, and it goes through steps 2 to 5 as well.
+7. **kube-scheduler** sees a pod with no node, picks one and writes it into the pod.
+8. The **kubelet** on that node sees the pod. It asks the container runtime to pull the image and create the container, and Cilium (the CNI) gives the pod its IP. The ServiceAccount token is mounted if automount is on.
+9. The kubelet reports the status back to the API server, and `kubectl get pods` shows `Running`. A Service plus kube-proxy then lets other pods reach it.
+
+Where the four layers sit: RBAC at step 3, admission and Pod Security at step 4 (before storage), network policy at runtime when traffic flows, and the audit log records the request at the API server.
