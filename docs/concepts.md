@@ -61,3 +61,47 @@ Everything goes through the API server. It is the only component that writes to 
 9. The kubelet reports the status back to the API server, and `kubectl get pods` shows `Running`. A Service plus kube-proxy then lets other pods reach it.
 
 Where the four layers sit: RBAC at step 3, admission and Pod Security at step 4 (before storage), network policy at runtime when traffic flows, and the audit log records the request at the API server.
+
+## Phase 3
+
+### Which Linux feature each insecure setting weakens (draft by Claude Code, owner to check and rewrite)
+
+A container is an ordinary Linux process made to look isolated by four separate kernel mechanisms. Each insecure
+setting in `app/overlays/insecure` switches one of them off, and attacks 02 and 07 show what is visible once it is.
+
+- **`privileged: true`** — grants every Linux **capability** (fine-grained slices of what used to be "root can do
+  anything": `CAP_SYS_ADMIN`, `CAP_NET_ADMIN`, `CAP_SYS_PTRACE`, ...), turns off the **seccomp** filter that
+  normally blocks dangerous syscalls, and lifts the device cgroup restriction, so the container can open any device
+  node under `/dev`. None of that is reachable through a mere `hostPath` mount; it is what let attack 02's container
+  `mknod`/open arbitrary devices if it had needed to, not just read files.
+- **`hostPath: {path: /}`** — a bind mount of the node's real root filesystem into the container's **mount
+  namespace**. Mount namespaces are what make `/` look different inside a container from outside; a hostPath mount
+  deliberately punches a hole through that isolation. Attack 02's evidence (`/host/etc/kubernetes/pki`,
+  `/host/var/lib/kubelet`, writing and deleting a file under `/host/tmp`) is exactly what sits behind that hole: the
+  kubelet's own config and credentials, and write access to the node, not just the pod's own files.
+- **`hostPID: true`** — shares the node's **PID namespace** instead of giving the container its own. Attack 02's
+  `ps` saw every process on the node (`kubelet`, `containerd`, `cilium-agent`, other pods' containers), including
+  their full command lines, which can themselves leak secrets passed as arguments. Combined with the capabilities
+  above, a process visible this way can also be signaled or traced.
+- **`runAsUser: 0`** — the container's main process runs as **UID 0** inside its **user namespace** (here, the same
+  UID namespace as the host, since no user namespace remapping is configured), so it is the same root the kernel
+  grants filesystem and capability checks to on the node — attack 07 reads this back as `KUBESHIELD_UID=0`.
+- **`readOnlyRootFilesystem: false`** — the only one of the five that is not a kernel isolation feature as such: it
+  is whether the container's own mount of its image layer is mounted read-write. Writable image layers are routine
+  outside containers; the hardening value is that a read-only root makes "drop a tool, replace a binary, persist
+  a backdoor in the image's own files" impossible without a separate writable volume. Attack 07's
+  `KUBESHIELD_ROOTFS=writable` is this condition observed directly.
+- **No `resources.limits`** — not a kernel isolation feature at all but the absence of a **cgroup** ceiling. The
+  kubelet only writes a `memory.max`/`cpu.max` cgroup limit when the Pod spec asks for one; attack 07 reads back
+  the literal string `max` for both, meaning the kernel enforces no ceiling and the container's `qosClass` is
+  `BestEffort` (lowest priority to keep running, but no cap on how much it can take while it does).
+
+Pod Security's `restricted` level (Phase 3, session 2) directly closes the first four — it refuses `privileged`,
+`hostPath`, `hostPID` and `runAsUser: 0` at admission, before a Pod is ever stored. It does not look at
+`readOnlyRootFilesystem` or `resources.limits` at all; those two are closed by configuring the app's own overlay
+(session 2) and, later, enforced on anyone else's manifests by Kyverno (Phase 5).
+
+### Check question Phase 3: what can an attacker do from a privileged pod that mounts the host filesystem?
+
+(Owner to answer in their own words after reading the evidence in `results/evidence/02-host-access-baseline.txt`
+and the breakdown above, then record it here.)
