@@ -1,33 +1,36 @@
 # KubeShield status
 
-Last updated: 2026-10-28 (session 3)
+Last updated: 2026-11-15 (session 4)
 
 ## Current phase
-Phase 2: RBAC and ServiceAccounts. State: in progress (session 1 of 2 done)
+Phase 2: RBAC and ServiceAccounts. State: done (acceptance test passed; check question asked, not yet answered)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
 - Phase 1: acceptance test passed (2026-10-28): `make baseline` left frontend, backend and database Running in `shop`, and `make test` printed `PASS: audit entry ...: kubernetes-admin created deployment shop/frontend (HTTP 201)`
+- Phase 2: acceptance test passed (2026-11-15): `make baseline` then attacks 01, 03, 08 printed ALLOWED x3; `make harden` then the same attacks printed BLOCKED x3, twice in a row, with the denial in `results/hardened.jsonl`; `make test` green in both states; a second `make baseline` and a second `make harden` both succeeded
 
 ## This session
-- Wrote `attacks/lib.sh`: context guard, state read from the `kubeshield.io/state` namespace label, `classify` (ALLOWED needs exit 0 and the goal marker; BLOCKED needs a non-zero exit and a denial naming the attacker; everything else ERROR), JSON-lines result recording in `results/<state>.jsonl`, an EXIT handler that turns a script dying early into ERROR
-- Wrote attacks 01 (token read from inside the backend pod), 03 (dev-user creates a cluster-admin binding), 08 (dev-user execs into the database pod); added `dev-user` (wildcard RBAC verbs, pods/exec) to the insecure overlay
-- Added `tests/lib-test.sh` (no cluster needed) to `make test`: 19 cases including timeout, NotFound, wrong-identity Forbidden and missing tool, which must all be ERROR
-- Acceptance for this session (red step): `make baseline`, `make test` (green), then attacks 01, 03, 08 run twice in a row from WSL: all ALLOWED, exit 0, no leftover binding. 08 also reported ERROR (not BLOCKED) while the database pod was down, as intended
+- `hardening/10-rbac`: Role and RoleBinding for the backend (get one ConfigMap in `shop`) and a read-only Role for `dev-user` (pods and logs in `shop`), all labelled `kubeshield.io/hardening=true`
+- `app/overlays/hardened`: one ServiceAccount per workload (token off for frontend, database and dev-user), `state=hardened` label
+- `scripts/harden.sh` (deletes insecure RBAC by the label `kubeshield.io/insecure=true`, applies the overlay, then `hardening/NN-*` in order), `scripts/rbac-audit.sh [--save]`, `tests/rbac-check.sh` (in `make test`), `docs/rbac/hardened/*.txt` (`can-i --list` per identity)
+- Evidence: attack 01 BLOCKED with `HTTP_403 ... User "system:serviceaccount:shop:backend" cannot get resource "secrets"`; 03 and 08 BLOCKED with the `dev-user` Forbidden message
 
 ## Decisions
-- Attacks act as `dev-user` through `kubectl --as=` impersonation; verdict rules in `docs/decisions/002-attack-identities-and-verdicts.md`
-- Result state comes from a namespace label set by the overlays, so a result cannot be stamped with the wrong state
+- Backend keeps its token with a minimal Role, so attack 01 is stopped by RBAC and not only by a missing token; insecure RBAC removed by label (`docs/decisions/003-rbac-hardening-shape.md`)
 
 ## Problems and open questions
-- After Docker Desktop was restarted, pods hung and `make baseline` timed out. Cause: the `latest` tags default to `imagePullPolicy: Always`, and pulls from Docker Hub failed with `TLS handshake timeout` (curl from the nodes took ~5 s). No manifest was changed; backend and frontend recovered by themselves and the database after about 12 min. The cached image does not help, because `Always` needs the registry
-- Open for session 2: the insecure RBAC (`shop-admin-cluster-admin`, `dev-user-sloppy`) is not labelled `kubeshield.io/hardening`, so `harden.sh` must delete it explicitly or the attacks stay ALLOWED
-- `make` runs only in WSL; wrapping commands in `wsl bash -lc '...'` from Windows expands `$` variables, so pipe a script over stdin
+- Fixed: `forbidden_regex` only knew the `(Forbidden)` wording, so attack 03 hardened was ERROR (correctly not BLOCKED). The real text is `is forbidden: User "<identity>" cannot`; the regex and a self-test case now cover it. No control was changed
+- Fixed: `kubectl auth can-i create pods/exec` answers "no" for everyone; the right form is `--subresource=exec`. Found in the baseline run before it could make the hardened test pass for the wrong reason
+- Fixed: going hardened to baseline left the deprecated `serviceAccount` field, pods failed with `serviceaccount "frontend" not found`. The insecure overlay now names `default` explicitly (see decision 003)
+- Phase 4 will need an egress allow from the backend to the API server, or attack 01 turns into a timeout (ERROR)
+- `.gitignore` has an uncommitted edit from before this session (ignores `concepts_recap.md`); left as is
+- `make` runs only in WSL; pipe a script over stdin to `wsl bash -l`
 
 ## Concepts to review in the Claude Project
-- ServiceAccount token as a credential, impersonation (`--as`), the `bind` and `escalate` verbs bypassing the escalation check, why BLOCKED must be told apart from ERROR
-- Check question Phase 1 (trace a `kubectl apply` to a running container): owner's draft is in `docs/concepts.md`; not re-asked this session
-- Check question Phase 2 (asked at the end of session 2): Why is a mounted ServiceAccount token a credential, and why does the scope of a binding (Role versus ClusterRole) matter?
+- Least privilege per workload, Role versus ClusterRole scope, `resourceNames`, `can-i --subresource`, `bind` and `escalate`, why `kubectl apply` leaves behind fields it never set
+- Check question Phase 2: Why is a mounted ServiceAccount token a credential, and why does the scope of a binding (Role versus ClusterRole) matter? (asked, owner's answer goes in `docs/concepts.md`)
+- Phase 1 check question: owner's draft is in `docs/concepts.md`
 
 ## Next
-- Phase 2 session 2: first task is `hardening/10-rbac` (a ServiceAccount per workload, token automount off, minimal backend Role, read-only dev-user Role), then `scripts/harden.sh`, `scripts/rbac-audit.sh` and the hardened overlay. Attacks 01, 03 and 08 must turn BLOCKED
+- Phase 3, session 1: attacks 02 (privileged pod mounting the node filesystem) and 07 (root, writable, no limits), confirmed ALLOWED in the baseline. Cluster is currently left in the baseline state
