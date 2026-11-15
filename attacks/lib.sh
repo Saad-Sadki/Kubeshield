@@ -61,10 +61,12 @@ classify() {
 }
 
 # forbidden_regex IDENTITY: an API server denial that names the identity that was refused.
+# Every RBAC denial contains `is forbidden: User "<identity>" cannot ...`, whichever kubectl command
+# wraps it ("Error from server (Forbidden): ..." for exec, "error: failed to create ..." for create).
 # Matching the identity is what separates "RBAC refused dev-user" from any other Forbidden
 # (for example a failure in our own setup step running as admin).
 forbidden_regex() {
-  printf '%s' "\\(Forbidden\\).*${1//./\\.}"
+  printf '%s' "is forbidden: User \"${1//./\.}\" cannot"
 }
 
 # Append one JSON line to results/<state>.jsonl. The JSON is built by python so that quotes and

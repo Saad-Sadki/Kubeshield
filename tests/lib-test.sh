@@ -26,6 +26,8 @@ DENIAL="Error from server (Forbidden): pods \"x\" is forbidden: User \"${IDENT}\
 
 expect "success with goal marker is ALLOWED"        ALLOWED 0 "KUBESHIELD_EXEC_42"       "KUBESHIELD_EXEC_42" "${FORBIDDEN}"
 expect "forbidden naming the identity is BLOCKED"   BLOCKED 1 "${DENIAL}"                "KUBESHIELD_EXEC_42" "${FORBIDDEN}"
+DENIAL_CREATE="error: failed to create clusterrolebinding: clusterrolebindings.rbac.authorization.k8s.io is forbidden: User \"${IDENT}\" cannot create resource \"clusterrolebindings\""
+expect "create-style forbidden naming the identity is BLOCKED" BLOCKED 1 "${DENIAL_CREATE}" "KUBESHIELD_EXEC_42" "${FORBIDDEN}"
 expect "success without goal marker is ERROR"       ERROR   0 "something else"           "KUBESHIELD_EXEC_42" "${FORBIDDEN}"
 expect "timeout is ERROR, not BLOCKED"              ERROR   1 "Unable to connect to the server: i/o timeout" "KUBESHIELD_EXEC_42" "${FORBIDDEN}"
 expect "NotFound is ERROR, not BLOCKED"             ERROR   1 "Error from server (NotFound): pods \"x\" not found" "KUBESHIELD_EXEC_42" "${FORBIDDEN}"
