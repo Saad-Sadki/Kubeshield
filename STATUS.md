@@ -3,7 +3,7 @@
 Last updated: 2026-11-15 (session 4)
 
 ## Current phase
-Phase 2: RBAC and ServiceAccounts. State: done (acceptance test passed; check question asked, not yet answered)
+Phase 2: RBAC and ServiceAccounts. State: done (closed by the owner; check question asked, answer not yet recorded)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
@@ -29,7 +29,7 @@ Phase 2: RBAC and ServiceAccounts. State: done (acceptance test passed; check qu
 
 ## Concepts to review in the Claude Project
 - Least privilege per workload, Role versus ClusterRole scope, `resourceNames`, `can-i --subresource`, `bind` and `escalate`, why `kubectl apply` leaves behind fields it never set
-- Check question Phase 2: Why is a mounted ServiceAccount token a credential, and why does the scope of a binding (Role versus ClusterRole) matter? (asked, owner's answer goes in `docs/concepts.md`)
+- Check question Phase 2 (still open, not marked answered): Why is a mounted ServiceAccount token a credential, and why does the scope of a binding (Role versus ClusterRole) matter? Owner records the answer in `docs/concepts.md`
 - Phase 1 check question: owner's draft is in `docs/concepts.md`
 
 ## Next
