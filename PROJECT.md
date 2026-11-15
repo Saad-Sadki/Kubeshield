@@ -349,16 +349,16 @@ Nine phases. Each one ends at an acceptance test, which is a stopping point you 
 
 **Session 1**
 
-- [ ] Write attacks 02 (privileged pod mounting the node filesystem) and 07 (root, writable, no limits) and confirm ALLOWED in the baseline
-- [ ] From the privileged pod, list host files and processes and keep the output as evidence
-- [ ] In `docs/concepts.md`, write which Linux feature each insecure setting weakens (capabilities, namespaces, mounts)
+- [x] Write attacks 02 (privileged pod mounting the node filesystem) and 07 (root, writable, no limits) and confirm ALLOWED in the baseline
+- [x] From the privileged pod, list host files and processes and keep the output as evidence
+- [x] In `docs/concepts.md`, write which Linux feature each insecure setting weakens (capabilities, namespaces, mounts)
 
 **Session 2**
 
-- [ ] Label `shop` to enforce the `restricted` Pod Security Standard, and also set the warn and audit modes
-- [ ] Harden the app in the hardened overlay: non-root user, read-only root filesystem, no privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp profile, requests and limits, and writable `emptyDir` volumes only where needed
-- [ ] Fix whatever breaks under the restricted standard and note what broke and why
-- [ ] Run kubescape on the namespace before and after and save both scores
+- [x] Label `shop` to enforce the `restricted` Pod Security Standard, and also set the warn and audit modes
+- [x] Harden the app in the hardened overlay: non-root user, read-only root filesystem, no privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp profile, requests and limits, and writable `emptyDir` volumes only where needed
+- [x] Fix whatever breaks under the restricted standard and note what broke and why
+- [x] Run kubescape on the namespace before and after and save both scores
 
 **Acceptance test:** attacks 02 and 07 are BLOCKED when hardened, and all three workloads are still Running and Ready.
 

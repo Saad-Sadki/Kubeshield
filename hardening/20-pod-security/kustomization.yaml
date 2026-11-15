@@ -1,0 +1,44 @@
+# Phase 3: Pod Security Standard "restricted" on the shop namespace, enforced and recorded (warn, audit).
+#
+# This layer builds on top of ../../app/overlays/hardened instead of a bare Namespace object. Reason:
+# `kubectl apply` keeps exactly one last-applied-configuration per object, so if this layer applied only
+# the three new label keys, the next apply would submit a manifest that is missing every field the
+# overlay apply had set (state=hardened, the ServiceAccount references, ...) and the three-way merge
+# would read that as "remove them" -- the same trap recorded in docs/decisions/003 for serviceAccountName.
+# Rebuilding the whole hardened overlay here keeps a single, complete, consistent desired state for the
+# Namespace (and everything else) each time harden.sh applies this layer, which it does after the bare
+# overlay apply (scripts/harden.sh step 2), so this is always the last and most complete word on it.
+#
+# What "restricted" does and does not cover here:
+#   - refuses privileged pods, hostPath/hostPID/hostNetwork, and a declared root container at admission
+#     (closes attack 02, before anything is scheduled)
+#   - does NOT look at resources.limits or readOnlyRootFilesystem; those two conditions in attack 07 are
+#     closed by the app's own security-*.yaml patches in app/overlays/hardened, not by this label
+#   - version-pinned to v1.34 to match KIND_NODE_IMAGE in versions.env (kindest/node:v1.34.0); bump this
+#     together with that pin, not separately
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../app/overlays/hardened
+
+patches:
+  - target: {kind: Namespace, name: shop}
+    patch: |-
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1enforce
+        value: restricted
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1enforce-version
+        value: "v1.34"
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1warn
+        value: restricted
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1warn-version
+        value: "v1.34"
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1audit
+        value: restricted
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1audit-version
+        value: "v1.34"

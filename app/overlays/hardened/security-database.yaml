@@ -1,0 +1,47 @@
+# Container restrictions for the database (Phase 3). UID/GID 70 is the "postgres" user already built
+# into the image (checked with `docker run postgres:16.10-alpine id postgres`). This also sidesteps
+# postgres's own entrypoint check that refuses to start as root: we are never root in the first place.
+# Three paths must stay writable with everything else read-only: PGDATA's PARENT, the Unix socket
+# directory, and /tmp (used during initdb).
+#
+# What broke and why: mounting the emptyDir directly at PGDATA (/var/lib/postgresql/data) left that
+# exact path owned root:70 (fsGroup changes the GROUP of a volume's mountpoint, not its owner), and
+# the image's own entrypoint found a directory that already existed there and tried to
+# `chmod 0700 "$PGDATA"` to fix its permissions -- which only the owner (or root) may do, and the
+# container is neither. initdb failed with "could not change permissions of directory ...: Operation
+# not permitted", repeatedly (CrashLoopBackOff). Mounting one level up, at the empty parent directory,
+# fixes it: PGDATA itself does not exist yet inside a fresh emptyDir, so the entrypoint creates it with
+# `mkdir` instead, and a directory you create is one you own -- the later chmod then succeeds.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database
+  namespace: shop
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 70
+      containers:
+        - name: postgres
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 70
+            runAsGroup: 70
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+          volumeMounts:
+            - {name: pgdata, mountPath: /var/lib/postgresql}
+            - {name: pgrun, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: pgdata, emptyDir: {}}
+        - {name: pgrun, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}

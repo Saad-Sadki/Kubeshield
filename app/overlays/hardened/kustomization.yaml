@@ -1,5 +1,7 @@
-# Hardened state. Phase 2 adds identity only: one ServiceAccount per workload and token automount decisions.
-# Later phases add the pod security contexts (Phase 3). Images stay at the pinned tags from the base.
+# Hardened state. Phase 2 added identity: one ServiceAccount per workload and token automount decisions.
+# Phase 3 adds the container security contexts, resource limits and the writable volumes each workload
+# genuinely needs (security-*.yaml, one per workload, strategic-merge patches so the container and
+# volume lists merge by name instead of by array index). Images stay at the pinned tags from the base.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -7,6 +9,9 @@ resources:
   - serviceaccounts.yaml
 
 patches:
+  - path: security-frontend.yaml
+  - path: security-backend.yaml
+  - path: security-database.yaml
   # Each workload runs as its own account (the insecure state ran the backend as cluster-admin).
   - target: {kind: Deployment, name: frontend}
     patch: |-

@@ -1,0 +1,14 @@
+kubescape NSA framework compliance score for namespace shop, state=baseline: 46.6%
+
+11 failed control(s):
+  - [Medium] Administrative Roles (3 resource(s))
+  - [Medium] Allow privilege escalation (3 resource(s))
+  - [Medium] Automatic mapping of service account (3 resource(s))
+  - [Medium] Cluster internal networking (1 resource(s))
+  - [High] Ensure CPU limits are set (3 resource(s))
+  - [High] Ensure memory limits are set (3 resource(s))
+  - [Low] Immutable container filesystem (3 resource(s))
+  - [Medium] Ingress and Egress blocked (3 resource(s))
+  - [Medium] Linux hardening (3 resource(s))
+  - [Medium] Non-root containers (3 resource(s))
+  - [Medium] Prevent containers from allowing command execution (4 resource(s))

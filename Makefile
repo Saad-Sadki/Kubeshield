@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help up down baseline harden rbac-audit attack report test lint
+.PHONY: help up down baseline harden rbac-audit scan attack report test lint
 
 help: ## List targets
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -20,6 +20,9 @@ harden: ## Remove the insecure RBAC and apply the hardening layers
 
 rbac-audit: ## Who can read Secrets, exec into pods or create bindings (state-independent)
 	@bash scripts/rbac-audit.sh
+
+scan: ## Score the shop namespace with kubescape for the current state (baseline or hardened)
+	@bash scripts/scan.sh
 
 attack: ## (Phase 2+) Run the attack suite for the current state
 	@echo "Not implemented yet: Phase 2"; exit 1

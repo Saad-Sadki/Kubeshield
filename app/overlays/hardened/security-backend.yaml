@@ -1,0 +1,29 @@
+# Container restrictions for the backend (Phase 3). python:3.13.7-alpine has no dedicated non-root
+# user, so this names the image's built-in "nobody" account (uid/gid 65534) explicitly, for the same
+# reason as the frontend's uid 101: Pod Security admission does not inspect the image.
+# `python -m http.server` only reads files from its working directory ("/", the image default) and
+# writes nothing, so unlike frontend and database it needs no writable volume at all.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: shop
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}

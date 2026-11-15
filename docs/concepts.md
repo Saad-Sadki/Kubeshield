@@ -105,3 +105,46 @@ Pod Security's `restricted` level (Phase 3, session 2) directly closes the first
 
 (Owner to answer in their own words after reading the evidence in `results/evidence/02-host-access-baseline.txt`
 and the breakdown above, then record it here.)
+
+### Session 2: what broke under the `restricted` Pod Security Standard, and why (draft by Claude Code)
+
+Only the database needed a real fix; the frontend and backend came up clean on the first try once given
+the right non-root UID for each image (see `app/overlays/hardened/security-*.yaml`).
+
+- **database (postgres), first attempt: `CrashLoopBackOff`.** The emptyDir for PGDATA was mounted
+  directly at `/var/lib/postgresql/data`. Kubernetes' `fsGroup` only changes a volume's **group**
+  ownership, not its owner, so the mountpoint came up `root:70` (group-writable, not owner-writable).
+  postgres's own entrypoint found that directory already existing and tried `chmod 0700
+  "$PGDATA"` to fix its permissions -- which the kernel only lets the *owner* (or root) do, and the
+  container was neither. `initdb` failed with "could not change permissions of directory ...: Operation
+  not permitted", on every restart. Fix: mount the emptyDir one level up, at `/var/lib/postgresql`
+  instead. `data` then does not exist yet inside the fresh volume, so the entrypoint creates it itself
+  with `mkdir` -- and a directory you create, you own, so the later `chmod` succeeds. (Full detail in the
+  comment above `volumeMounts` in `app/overlays/hardened/security-database.yaml`.)
+- **Pod Security admission is a static check, not an image scan.** It only verifies what the Pod spec
+  declares (`runAsNonRoot: true`, no root `runAsUser`, no added capabilities beyond `NET_BIND_SERVICE`,
+  `seccompProfile.type: RuntimeDefault`). It does not know that `python:3.13.7-alpine` and
+  `postgres:16.10-alpine` both default to `root` if left unset. A Pod that only sets `runAsNonRoot: true`
+  without naming a UID would have passed admission and then failed later at the kubelet
+  (`CreateContainerConfigError: ... container has runAsNonRoot and image will run as root`) -- a second,
+  later form of the same mistake, caught by naming the exact UID each image already uses internally
+  (checked with `docker run <image> id <user>`, not guessed): nginx's "nginx" (101), postgres's "postgres"
+  (70), and python's built-in "nobody" (65534).
+- **One capability is allowed back even under `restricted`:** `NET_BIND_SERVICE`. Dropping every other
+  capability still lets nginx bind to its own container port 80 (a port under 1024) as a non-root user,
+  because that is the one exception the Pod Security Standard itself carves out of "no added capabilities".
+
+### kubescape NSA framework score, namespace `shop` (full reports: `docs/kubescape/{baseline,hardened}.json`)
+
+| State | Compliance score |
+| --- | --- |
+| baseline | 46.6% |
+| hardened | 71.7% |
+
+Controls fixed by this phase: allow privilege escalation, CPU/memory limits, immutable (read-only) root
+filesystem, Linux hardening, non-root containers. Controls still failing in the hardened state, by design,
+belong to later phases: "Ingress and Egress blocked" and "Cluster internal networking" are Phase 4
+(network policy); "Administrative Roles" and "Automatic mapping of service account" reflect the backend
+keeping its token on purpose (decision 003); "Prevent containers from allowing command execution" is the
+`pods/exec` RBAC surface Kyverno and tighter RBAC narrow further in later phases. None of this phase's own
+acceptance test (attacks 02 and 07 BLOCKED) depends on these remaining scores improving.
