@@ -25,6 +25,12 @@ patches:
       - op: add
         path: /spec/template/spec/automountServiceAccountToken
         value: true
+      # Not a flaw: name the account explicitly. If this were omitted, switching from the hardened state would
+      # leave the old account name behind (the API server keeps a deprecated mirror field, serviceAccount),
+      # and pods would fail with 'serviceaccount "frontend" not found'. The backend overrides this below.
+      - op: add
+        path: /spec/template/spec/serviceAccountName
+        value: default
       # INSECURE ON PURPOSE: root user, writable filesystem, privilege escalation allowed (attack 07)
       # There are also no resources.requests/limits anywhere: one pod can starve the node (attack 07)
       - op: add

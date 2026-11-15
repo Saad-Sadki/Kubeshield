@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help up down baseline harden attack report test lint
+.PHONY: help up down baseline harden rbac-audit attack report test lint
 
 help: ## List targets
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -15,8 +15,11 @@ down: ## Delete the kind cluster
 baseline: ## Remove hardening and apply the insecure state
 	@bash scripts/baseline.sh
 
-harden: ## (Phase 2+) Apply the hardening layers
-	@echo "Not implemented yet: Phase 2"; exit 1
+harden: ## Remove the insecure RBAC and apply the hardening layers
+	@bash scripts/harden.sh
+
+rbac-audit: ## Who can read Secrets, exec into pods or create bindings (state-independent)
+	@bash scripts/rbac-audit.sh
 
 attack: ## (Phase 2+) Run the attack suite for the current state
 	@echo "Not implemented yet: Phase 2"; exit 1
@@ -26,8 +29,9 @@ report: ## (Phase 6) Full cycle and report
 
 lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
 	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh attacks/*.sh
-	yamllint cluster app
+	yamllint cluster app hardening
 
 test: lint ## Lint, verdict-logic self-test, then check the audit log. Grows with each phase.
 	@bash tests/lib-test.sh
 	@bash tests/audit-check.sh
+	@bash tests/rbac-check.sh

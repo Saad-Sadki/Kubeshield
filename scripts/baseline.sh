@@ -13,7 +13,7 @@ guard_context
 #    --ignore-not-found makes an empty result a success.
 #    Resource kinds are added to this list as each layer is built.
 HARDENING_LABEL="kubeshield.io/hardening=true"
-for kind in networkpolicies rolebindings roles; do
+for kind in networkpolicies rolebindings roles serviceaccounts; do
   kubectl delete "${kind}" --all-namespaces -l "${HARDENING_LABEL}" --ignore-not-found
 done
 for kind in clusterrolebindings clusterroles; do

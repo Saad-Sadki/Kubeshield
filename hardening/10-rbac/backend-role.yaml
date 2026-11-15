@@ -1,0 +1,28 @@
+# The backend's whole permission set: read one named ConfigMap in its own namespace.
+# Role (not ClusterRole) + RoleBinding: the grant exists in `shop` only. No Secrets, no pods, no RBAC objects.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backend-minimal
+  namespace: shop
+  labels: {kubeshield.io/hardening: "true"}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["backend-config"]   # a name restricts get; list/watch cannot be limited this way, so they are omitted
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backend-minimal
+  namespace: shop
+  labels: {kubeshield.io/hardening: "true"}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: backend-minimal
+subjects:
+  - kind: ServiceAccount
+    name: backend
+    namespace: shop
