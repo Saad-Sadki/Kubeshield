@@ -5,3 +5,6 @@ results/*.jsonl
 .env
 kubeconfig*
 .DS_Store
+
+# Personal notes, not part of the repo
+concepts_recap.md
