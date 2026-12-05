@@ -33,5 +33,9 @@ for d in frontend backend database; do
   kubectl -n shop rollout status "deployment/${d}" --timeout=300s
 done
 
+# 5. A stored NetworkPolicy is not yet an enforced one: wait until every Cilium agent has rebuilt its pods
+#    with the policies of hardening/30-network, so the first attack after make harden meets them.
+bash "${REPO_ROOT}/scripts/wait-network.sh"
+
 echo
 kubectl -n shop get deployments,pods

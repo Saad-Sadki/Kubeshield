@@ -1,0 +1,19 @@
+# The database: accepts connections from the backend only, and initiates nothing (no egress rule here;
+# it keeps DNS through allow-dns.yaml). A podSelector without a namespaceSelector means "pods in this same
+# namespace", so a pod labelled app=backend in another namespace does not qualify.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database
+  namespace: shop
+  labels: {kubeshield.io/hardening: "true"}
+spec:
+  podSelector:
+    matchLabels: {app: database}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: backend}
+      ports:
+        - {protocol: TCP, port: 5432}

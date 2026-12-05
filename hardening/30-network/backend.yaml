@@ -1,0 +1,25 @@
+# The backend: reached only by the frontend on 8080, and talks only to the database on 5432.
+# No rule allows it to leave the cluster: that is attack 05 (exfiltration to the outside listener).
+# Its one other egress, to the Kubernetes API, is in backend-apiserver.yaml (a Cilium policy; see there why).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend
+  namespace: shop
+  labels: {kubeshield.io/hardening: "true"}
+spec:
+  podSelector:
+    matchLabels: {app: backend}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: frontend}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: database}
+      ports:
+        - {protocol: TCP, port: 5432}

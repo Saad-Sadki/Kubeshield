@@ -28,5 +28,8 @@ for d in frontend backend database; do
   kubectl -n shop rollout status "deployment/${d}" --timeout=300s
 done
 
+# 4. Deleted policies keep being enforced until each Cilium agent catches up; wait for the flat network.
+bash "${REPO_ROOT}/scripts/wait-network.sh"
+
 echo
 kubectl -n shop get deployments,pods

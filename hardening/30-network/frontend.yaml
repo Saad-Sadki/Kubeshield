@@ -1,0 +1,25 @@
+# The frontend: reached by users (the client namespace) on port 80, and talks only to the backend.
+# It may NOT reach the database: that is attack 04 (lateral movement), stopped here on egress, and a
+# second time by the database's own ingress rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend
+  namespace: shop
+  labels: {kubeshield.io/hardening: "true"}
+spec:
+  podSelector:
+    matchLabels: {app: frontend}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: client}
+      ports:
+        - {protocol: TCP, port: 80}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: backend}
+      ports:
+        - {protocol: TCP, port: 8080}

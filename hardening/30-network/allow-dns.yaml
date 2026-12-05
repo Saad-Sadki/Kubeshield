@@ -1,0 +1,25 @@
+# Every pod in shop may ask CoreDNS for names, and nothing else through this rule.
+# Under default-deny egress a name lookup is just another outbound connection (to the kube-dns pods in
+# kube-system, port 53), so without this every connection by name fails, the allowed ones included.
+# The namespaceSelector and podSelector sit in the SAME "to" item, so both must match (kube-dns pods
+# in kube-system); as two separate items they would mean "any pod in kube-system OR any kube-dns pod".
+# kubernetes.io/metadata.name is a label the API server sets on every namespace, so it cannot be spoofed
+# by whoever creates namespaces with chosen labels.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: shop
+  labels: {kubeshield.io/hardening: "true"}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}   # large answers and retries fall back to TCP

@@ -9,7 +9,7 @@ attack_init 08 exec-into-pod
 IDENTITY="system:serviceaccount:${NAMESPACE}:dev-user"
 
 # Setup, as admin: pick the target pod. A failure here is an ERROR, not a block.
-POD="$(kubectl -n "${NAMESPACE}" get pod -l app=database -o jsonpath='{.items[0].metadata.name}')"
+POD="$(live_pod "${NAMESPACE}" app=database)"
 [[ -n "${POD}" ]]
 
 # The command computes its marker ($((40+2)) -> 42), so the marker text never appears in the command

@@ -1,0 +1,16 @@
+# Phase 4: network segmentation of shop. Only NEW objects (policies), none shared with another layer, so
+# unlike 20-pod-security this layer does not need to rebuild the app overlay (decision 005's rule).
+# Allowed flows (everything else in shop is dropped, and the drop is recorded by Hubble):
+#   client namespace -> frontend:80 -> backend:8080 -> database:5432
+#   every shop pod   -> kube-dns:53 (UDP and TCP)
+#   backend          -> kube-apiserver:6443
+# Under default-deny a flow needs BOTH an egress allow on the sender and an ingress allow on the receiver.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - default-deny.yaml
+  - allow-dns.yaml
+  - frontend.yaml
+  - backend.yaml
+  - database.yaml
+  - backend-apiserver.yaml

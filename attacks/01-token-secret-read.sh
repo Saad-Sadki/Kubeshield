@@ -10,7 +10,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 attack_init 01 token-secret-read
 
 # Setup, as admin. If this fails the script stops and the result is ERROR, not BLOCKED.
-POD="$(kubectl -n "${NAMESPACE}" get pod -l app=backend -o jsonpath='{.items[0].metadata.name}')"
+# live_pod skips a pod still Terminating after a rollout (it would carry the previous state's token).
+POD="$(live_pod "${NAMESPACE}" app=backend)"
 [[ -n "${POD}" ]]
 
 # The snippet runs in the pod. python is already in the backend image, so nothing is installed.

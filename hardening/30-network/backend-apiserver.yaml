@@ -1,0 +1,23 @@
+# The backend may reach the Kubernetes API server, because it keeps a token on purpose (decision 003):
+# attack 01 must meet RBAC's 403, not a network timeout. Without this rule attack 01 would end in ERROR.
+#
+# Why a CiliumNetworkPolicy and not a plain NetworkPolicy (decision 006): the API server is not a pod. It
+# listens on the control-plane NODE's IP (172.21.0.4:6443 here; the Service 10.96.0.1:443 is translated to
+# it before policy is checked). Cilium gives that IP a reserved identity, "kube-apiserver", and a plain
+# NetworkPolicy ipBlock does not match cluster identities like nodes in Cilium. toEntities names it
+# directly, and keeps working if the control plane's IP changes.
+# Port 6443 is the API server's real port, after the Service's 443 has been translated.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: backend-apiserver
+  namespace: shop
+  labels: {kubeshield.io/hardening: "true"}
+spec:
+  endpointSelector:
+    matchLabels: {app: backend}
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - {port: "6443", protocol: TCP}
