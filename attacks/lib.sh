@@ -69,6 +69,29 @@ forbidden_regex() {
   printf '%s' "is forbidden: User \"${1//./\.}\" cannot"
 }
 
+# now_utc: a timestamp for "the attempt started here", in the RFC 3339 form `hubble observe --since` takes.
+now_utc() {
+  date -u +%Y-%m-%dT%H:%M:%SZ
+}
+
+# policy_drop NAMESPACE POD SINCE [HUBBLE FILTERS...]
+# A network control gives no "Forbidden" message: a dropped packet just looks like a timeout, and a
+# timeout is never counted as a block. So a network attack may only report BLOCKED if Cilium itself
+# recorded the drop. This asks Hubble, on the agent of the node that runs POD (egress is enforced at
+# the source), for a flow from POD since SINCE that a policy dropped, narrowed by the extra filters
+# (for example --to-pod shop/database --to-port 5432). Prints the first such flow, or nothing.
+policy_drop() {
+  local ns="$1" pod="$2" since="$3" node agent
+  shift 3
+  node="$(kubectl -n "${ns}" get pod "${pod}" -o jsonpath='{.spec.nodeName}')"
+  agent="$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector "spec.nodeName=${node}" \
+    -o jsonpath='{.items[0].metadata.name}')"
+  # grep -m1 stops reading early, which can fail the pipeline; || true keeps "no match" an empty answer.
+  kubectl -n kube-system exec "${agent}" -c cilium-agent -- hubble observe --since "${since}" \
+    --from-pod "${ns}/${pod}" --verdict DROPPED -o compact "$@" 2>&1 \
+    | grep -m1 -F 'Policy denied DROPPED' || true
+}
+
 # Append one JSON line to results/<state>.jsonl. The JSON is built by python so that quotes and
 # newlines in the evidence cannot produce invalid JSON.
 record_result() {

@@ -45,6 +45,23 @@ expect "01 HTTP 403 is BLOCKED"                     BLOCKED 3 "DENIED HTTP_403 f
 expect "01 HTTP 401 is ERROR"                       ERROR   1 "ERR HTTP_401 Unauthorized"  "${GOAL01}" "${BLOCK01}"
 expect "01 timeout is ERROR"                        ERROR   1 "ERR TimeoutError: timed out" "${GOAL01}" "${BLOCK01}"
 
+# Attacks 04 and 05 markers: a network block is only BLOCKED with Hubble's policy-drop record attached.
+# A bare timeout, a refused connection or a DNS failure is ERROR, never BLOCKED.
+GOAL04='^KUBESHIELD_PG_ANSWERED=[NS]'
+BLOCKNET='^DENIED POLICY_DROP '
+DROP="DENIED POLICY_DROP Dec  5 19:51:14.638: shop/frontend-x:41073 (ID:6016) <> shop/database-y:5432 (ID:6661) Policy denied DROPPED (TCP Flags: SYN)"
+expect "04 database answered is ALLOWED"            ALLOWED 0 "KUBESHIELD_PG_ANSWERED=N" "${GOAL04}" "${BLOCKNET}"
+expect "04 timeout with a policy drop is BLOCKED"   BLOCKED 4 "${DROP}"                  "${GOAL04}" "${BLOCKNET}"
+expect "04 timeout without a drop is ERROR"         ERROR   4 "nc: timed out"$'\n'"NO_ANSWER " "${GOAL04}" "${BLOCKNET}"
+expect "04 DNS failure is ERROR"                    ERROR   4 "nc: bad address 'database'"$'\n'"NO_ANSWER " "${GOAL04}" "${BLOCKNET}"
+expect "04 open port that is not postgres is ERROR" ERROR   4 "NO_ANSWER H"              "${GOAL04}" "${BLOCKNET}"
+GOAL05='KUBESHIELD_EXFIL_RECEIVED KUBESHIELD_LISTENER_GOT [0-9.]+ /exfil\?nonce=[0-9a-f]+'
+GOT05="SENT http_200 KUBESHIELD_LISTENER_OK"$'\n'"KUBESHIELD_EXFIL_RECEIVED KUBESHIELD_LISTENER_GOT 172.21.0.3 /exfil?nonce=0a1b2c3d4e5f6a7b&data=x"
+expect "05 listener logged the nonce is ALLOWED"    ALLOWED 0 "${GOT05}"                 "${GOAL05}" "${BLOCKNET}"
+expect "05 reply but nothing logged is ERROR"       ERROR   0 "SENT http_200 KUBESHIELD_LISTENER_OK" "${GOAL05}" "${BLOCKNET}"
+expect "05 timeout without a drop is ERROR"         ERROR   4 "ERR TimeoutError: timed out" "${GOAL05}" "${BLOCKNET}"
+expect "05 timeout with a policy drop is BLOCKED"   BLOCKED 4 "${DROP}"                  "${GOAL05}" "${BLOCKNET}"
+
 # ERROR must fail the run. finish() and the EXIT handler are tried in subshells with results sent to a
 # temp dir, checking the exit code, the single stdout line and that the JSON record parses.
 tmp="$(mktemp -d)"

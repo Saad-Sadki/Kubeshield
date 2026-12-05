@@ -1,0 +1,69 @@
+# Test pods for tests/reachability.sh. They exist in both states and are never part of the app.
+#   client/client  a legitimate user of the shop, in its own namespace: the only source the frontend
+#                  should accept in the hardened state
+#   shop/stray     "any new workload" in shop, with no allow rule of its own. Only default-deny keeps it
+#                  unreachable, so this pod is what makes the test notice a missing default-deny policy.
+# Both are written to pass Pod Security "restricted", so they run in either state, and both serve HTTP on
+# 8080 with the pinned python image (IMAGE_PROBE in versions.env), which also brings busybox nc and nslookup.
+# The two Pod specs are identical on purpose (a YAML anchor cannot cross the --- between documents).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: client
+  labels:
+    kubeshield.io/test-fixture: "true"
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client
+  namespace: client
+  labels: {app: client, kubeshield.io/test-fixture: "true"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: probe
+      image: python:3.13.7-alpine
+      command: ["python", "-m", "http.server", "8080"]
+      ports:
+        - containerPort: 8080
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: stray
+  namespace: shop
+  labels: {app: stray, kubeshield.io/test-fixture: "true"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: probe
+      image: python:3.13.7-alpine
+      command: ["python", "-m", "http.server", "8080"]
+      ports:
+        - containerPort: 8080
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 50m, memory: 32Mi}

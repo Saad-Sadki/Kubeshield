@@ -9,6 +9,13 @@ ipam:
 # One operator is enough for a 3-node lab (chart default is 2, which wastes memory).
 operator:
   replicas: 1
-# Hubble (flow observability) is switched on in Phase 4, not now.
+# Hubble (Phase 4): every agent records the flows of its node in a ring buffer, including each packet
+# a policy dropped and why. The attack scripts read it with the `hubble` CLI built into the agent
+# image, through the agent's local socket, so neither the relay nor the UI is needed (less memory).
+# This is what turns a network "timeout" into proof: a Policy denied drop for that exact flow.
 hubble:
-  enabled: false
+  enabled: true
+  relay:
+    enabled: false
+  ui:
+    enabled: false

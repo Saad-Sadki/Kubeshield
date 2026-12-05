@@ -35,6 +35,10 @@ helm upgrade --install cilium cilium/cilium \
 kubectl wait --for=condition=Ready nodes --all --timeout=300s
 kubectl rollout status daemonset/cilium -n kube-system --timeout=300s
 
+# 5. The listener outside the cluster (attack 05). Started here because it is infrastructure, like
+#    the cluster itself; listener.sh is idempotent and prints the listener's IP on the kind network.
+echo "Outside listener ${LISTENER_NAME} at $(bash "${REPO_ROOT}/scripts/listener.sh" up):${LISTENER_PORT}"
+
 echo
 kubectl get nodes
 kubectl get pods -n kube-system -l k8s-app=cilium

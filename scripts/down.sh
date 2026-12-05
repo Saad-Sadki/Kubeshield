@@ -12,3 +12,6 @@ if kind get clusters | grep -qx "${CLUSTER_NAME}"; then
 else
   echo "Cluster '${CLUSTER_NAME}' does not exist, nothing to do."
 fi
+
+# The outside listener (attack 05) lives on the kind Docker network; remove it with the cluster.
+bash "${REPO_ROOT}/scripts/listener.sh" down

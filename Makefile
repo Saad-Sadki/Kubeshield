@@ -32,9 +32,10 @@ report: ## (Phase 6) Full cycle and report
 
 lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
 	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh attacks/*.sh
-	yamllint cluster app hardening
+	yamllint cluster app hardening tests
 
-test: lint ## Lint, verdict-logic self-test, then check the audit log. Grows with each phase.
+test: lint ## Lint, verdict-logic self-test, audit log, RBAC, reachability matrix. Grows with each phase.
 	@bash tests/lib-test.sh
 	@bash tests/audit-check.sh
 	@bash tests/rbac-check.sh
+	@bash tests/reachability.sh
