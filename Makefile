@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help up down baseline harden rbac-audit scan attack report test lint
+.PHONY: help up down baseline harden rbac-audit scan drops drift attack report test lint
 
 help: ## List targets
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -23,6 +23,12 @@ rbac-audit: ## Who can read Secrets, exec into pods or create bindings (state-in
 
 scan: ## Score the shop namespace with kubescape for the current state (baseline or hardened)
 	@bash scripts/scan.sh
+
+drops: ## Save the flows Hubble saw dropped by policy in shop (docs/network/hubble-drops-<state>.txt)
+	@bash scripts/hubble-drops.sh
+
+drift: ## (hardened) Remove each network policy in turn; the reachability test must fail, then pass again
+	@bash tests/network-drift.sh
 
 attack: ## (Phase 2+) Run the attack suite for the current state
 	@echo "Not implemented yet: Phase 2"; exit 1

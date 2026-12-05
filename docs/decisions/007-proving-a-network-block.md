@@ -31,8 +31,10 @@ report that every endpoint runs the new policy revision.
   it. A fixed sleep guesses; retrying the attack would hide a real gap between "applied" and "enforced".
 
 **Consequence.**
-- Hubble is enabled in `cluster/cilium-values.yaml`; its ring buffer holds the last 4095 flows per node,
-  far more than an attack run produces.
+- Hubble is enabled in `cluster/cilium-values.yaml`; its ring buffer holds the last 4095 flows per node.
+  An attack queries it seconds after its own attempt, so that is ample. A long burst can overflow it: the
+  drift test (6 policies x 2 matrix runs) did, and Hubble then emits a `lost_events` record, which
+  `scripts/hubble-drops.sh` counts in its report instead of hiding.
 - The query is bounded by a timestamp taken just before the attempt, so a drop left over from an earlier
   run cannot be counted. The WSL and node clocks were checked to agree; a large clock skew would make
   network attacks report ERROR (safe direction), not a false BLOCKED.

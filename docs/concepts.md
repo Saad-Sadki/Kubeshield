@@ -148,3 +148,67 @@ belong to later phases: "Ingress and Egress blocked" and "Cluster internal netwo
 keeping its token on purpose (decision 003); "Prevent containers from allowing command execution" is the
 `pods/exec` RBAC surface Kyverno and tighter RBAC narrow further in later phases. None of this phase's own
 acceptance test (attacks 02 and 07 BLOCKED) depends on these remaining scores improving.
+
+## Phase 4
+
+### What the network layer does, in six ideas (draft by Claude Code, owner to check and rewrite)
+
+- **The default network is flat.** Kubernetes asks the network plugin for one thing: every pod can reach every
+  other pod by its IP, with no NAT. Nothing in that model says "should". The baseline matrix shows it: all 22
+  tested cells open, including the frontend talking postgres to the database (attack 04) and the backend
+  sending data to a server outside the cluster (attack 05, received by the listener at `172.21.0.5:9000`).
+- **A NetworkPolicy is only a wish until the plugin enforces it.** The API server stores it and does nothing
+  else. Cilium (not kindnet, decision 001) turns it into BPF programs attached to each pod's network interface.
+- **Isolation is opt-in, per direction.** A pod is isolated for ingress (or egress) as soon as one policy selects
+  it for that direction; from then on only what some policy allows passes. `default-deny` selects every pod
+  for both. So under default-deny one connection needs TWO allows: egress on the sender, ingress on the receiver.
+  The drift test shows it: removing `backend` breaks both frontend -> backend (its ingress) and
+  backend -> database (its egress).
+- **DNS is just another connection.** A lookup is a UDP packet to the CoreDNS pods in `kube-system`, port 53.
+  Under default-deny egress it is dropped like everything else, so every connection *by name* fails, even the
+  allowed ones. Removing `allow-dns` closes the three dns cells.
+- **Cilium enforces by identity, not by IP.** Each set of pod labels gets a numeric identity; rules are compiled
+  against identities, and Service IPs are translated to the chosen pod *before* the check. Things that are not
+  pods get reserved identities: `world` (the listener), `kube-apiserver` (the API server on the control-plane
+  node IP), `host`. That is why the API server needs `toEntities: [kube-apiserver]` (decision 006).
+- **Stored is not enforced.** Right after `make harden`, attacks 04 and 05 were still ALLOWED for a few seconds:
+  each agent had to compute the new policy and rebuild its pods' programs. `scripts/wait-network.sh` now waits
+  for Cilium's own policy revision on every node (decision 007).
+
+### What each policy protects (`make drift`, hardened state, removing one policy at a time)
+
+| Policy removed | Cells that changed | Reading |
+| --- | --- | --- |
+| `default-deny` | client -> stray becomes **open** | the only policy whose removal *opens* something: a new workload nobody wrote a rule for |
+| `allow-dns` | frontend, backend, database -> dns **closed** | default-deny egress also kills name lookups |
+| `frontend` | client -> frontend, frontend -> backend **closed** | the frontend's own ingress and egress allows |
+| `backend` | frontend -> backend, backend -> database **closed** | two allows per flow: its ingress and its egress |
+| `database` | backend -> database **closed** | the receiving side of the app's last hop |
+| `backend-apiserver` | backend -> api **closed** | without it attack 01 would be a timeout (ERROR), not RBAC's 403 |
+
+Removing an allow rule *closes* cells, it does not open them, because default-deny still isolates the pod.
+This is why the matrix needs both "open" and "closed" expectations to notice every removal.
+
+### How a network block is proven (decision 007)
+
+A dropped packet sends no error back: the attacker sees a timeout, which is also what a typo or a dead pod
+looks like. So attacks 04 and 05 only say BLOCKED when Hubble, the flow log built into each Cilium agent, holds
+a `Policy denied DROPPED` record for that exact flow since the attempt started, for example:
+`shop/frontend-... <> shop/database-...:5432 Policy denied DROPPED (TCP Flags: SYN)`. The drops behind the 15
+closed cells of the hardened matrix are saved in `docs/network/hubble-drops-hardened.txt`.
+
+### kubescape after Phase 4
+
+| State | Compliance score |
+| --- | --- |
+| baseline | 46.6% |
+| hardened, Phase 3 | 71.7% |
+| hardened, Phase 4 | 79.5% |
+
+"Ingress and Egress blocked" and "Cluster internal networking" now pass. The three controls still failing are
+RBAC-shaped: "Administrative Roles", "Automatic mapping of service account" (the backend keeps its token on
+purpose, decision 003) and "Prevent containers from allowing command execution".
+
+### Check question Phase 4: why does NetworkPolicy do nothing without an enforcing network plugin, and why must DNS be allowed explicitly under default-deny egress?
+
+(Owner to answer in their own words, then record it here.)

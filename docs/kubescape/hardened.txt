@@ -1,8 +1,6 @@
-kubescape NSA framework compliance score for namespace shop, state=hardened: 71.7%
+kubescape NSA framework compliance score for namespace shop, state=hardened: 79.5%
 
-5 failed control(s):
+3 failed control(s):
   - [Medium] Administrative Roles (2 resource(s))
   - [Medium] Automatic mapping of service account (1 resource(s))
-  - [Medium] Cluster internal networking (1 resource(s))
-  - [Medium] Ingress and Egress blocked (3 resource(s))
   - [Medium] Prevent containers from allowing command execution (2 resource(s))
