@@ -25,6 +25,7 @@ Phase 6: Attack runner and report. State: done (acceptance test passed this sess
 - Audit evidence is collected right after each suite, not when the report is built, because the log rotates within hours; the contract checks the reason as well as the verdict; each state is scanned while the cluster is in it (`docs/decisions/009-report-pipeline.md`)
 
 ## Problems and open questions
+- `docs/concepts.md` is now local only (gitignored, owner's choice); earlier commits still contain it. `PROJECT.md` Phase 8 and the definition of done expect it in the published repo, so decide before publishing
 - Fixed, present since Phase 5: `make baseline` and `make harden` failed on a fresh cluster (`FAIL: after 2 minutes Kyverno admission is not open: wanted unlabelled|unlabelled, got other|other`). The admission probe used namespace `shop` before it existed; it now uses `default`. The old cluster hid it
 - Fixed: `tests/audit-check.sh` would fail on a cluster whose audit log had not rotated yet (`cat audit-*.log` exits 1, `pipefail`)
 - Fixed: the report first attached a 403 to attack 08's successful baseline exec. `kubectl exec` tries a WebSocket `get` (refused, `dev-user` holds only `create`) and falls back to a `create`; the last request is now kept
