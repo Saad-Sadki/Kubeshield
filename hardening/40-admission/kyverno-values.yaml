@@ -1,0 +1,24 @@
+# Helm values for the Kyverno controller (chart KYVERNO_CHART_VERSION in versions.env), installed by
+# scripts/install-kyverno.sh from make up. Kyverno itself is infrastructure, like Cilium: it stays installed in
+# both states, and only the policies in hardening/40-admission/policies come and go with make harden/baseline.
+# Everything not set here keeps the chart default (one replica per controller, which is enough for a lab).
+config:
+  webhooks:
+    # The webhooks Kyverno registers with the API server never send requests from these namespaces, so a
+    # broken or slow Kyverno can never stop the cluster's own components (Cilium, CoreDNS, kube-proxy, the
+    # kind storage provisioner) from restarting. The kyverno namespace is excluded too, by the chart default
+    # excludeKyvernoNamespace: true. The policies repeat this exclusion in their own namespaceSelector, so
+    # `kyverno test`, which never sees these webhooks, judges them the same way the cluster does.
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage]
+
+features:
+  policyExceptions:
+    enabled: true
+    # A PolicyException switches a policy off for whatever it matches, so who may write one matters as much
+    # as the policy. Only exceptions stored in the kyverno namespace count; nobody but cluster-admin can write
+    # there in the hardened state (decision 008).
+    namespace: kyverno
