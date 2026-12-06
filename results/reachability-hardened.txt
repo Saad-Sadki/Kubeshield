@@ -1,0 +1,9 @@
+
+Reachability, state=hardened (rows: source, columns: destination)
+from\to   frontend  backend   database  stray     dns       api       outside   
+client    open      closed    closed    closed    -         -         -         
+frontend  -         open      closed    closed    open      closed    closed    
+backend   closed    -         open      closed    open      open      closed    
+database  closed    closed    -         closed    open      closed    closed    
+
+PASS: reachability matrix matches the hardened contract (22 cells)

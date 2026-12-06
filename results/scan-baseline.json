@@ -1,0 +1,65 @@
+{
+  "state": "baseline",
+  "framework": "nsa",
+  "namespace": "shop",
+  "kubescape": "v4.0.21",
+  "time": "2026-12-06T22:31:32+00:00",
+  "score": 46.6,
+  "failed": [
+    {
+      "name": "Administrative Roles",
+      "severity": "Medium",
+      "resources": 3
+    },
+    {
+      "name": "Allow privilege escalation",
+      "severity": "Medium",
+      "resources": 3
+    },
+    {
+      "name": "Automatic mapping of service account",
+      "severity": "Medium",
+      "resources": 3
+    },
+    {
+      "name": "Cluster internal networking",
+      "severity": "Medium",
+      "resources": 1
+    },
+    {
+      "name": "Ensure CPU limits are set",
+      "severity": "High",
+      "resources": 3
+    },
+    {
+      "name": "Ensure memory limits are set",
+      "severity": "High",
+      "resources": 3
+    },
+    {
+      "name": "Immutable container filesystem",
+      "severity": "Low",
+      "resources": 3
+    },
+    {
+      "name": "Ingress and Egress blocked",
+      "severity": "Medium",
+      "resources": 3
+    },
+    {
+      "name": "Linux hardening",
+      "severity": "Medium",
+      "resources": 3
+    },
+    {
+      "name": "Non-root containers",
+      "severity": "Medium",
+      "resources": 3
+    },
+    {
+      "name": "Prevent containers from allowing command execution",
+      "severity": "Medium",
+      "resources": 4
+    }
+  ]
+}

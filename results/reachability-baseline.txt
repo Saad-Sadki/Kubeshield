@@ -1,0 +1,9 @@
+
+Reachability, state=baseline (rows: source, columns: destination)
+from\to   frontend  backend   database  stray     dns       api       outside   
+client    open      open      open      open      -         -         -         
+frontend  -         open      open      open      open      open      open      
+backend   open      -         open      open      open      open      open      
+database  open      open      -         open      open      open      open      
+
+PASS: reachability matrix matches the baseline contract (22 cells)

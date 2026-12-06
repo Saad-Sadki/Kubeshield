@@ -1,0 +1,25 @@
+{
+  "state": "hardened",
+  "framework": "nsa",
+  "namespace": "shop",
+  "kubescape": "v4.0.21",
+  "time": "2026-12-06T22:33:27+00:00",
+  "score": 79.4,
+  "failed": [
+    {
+      "name": "Administrative Roles",
+      "severity": "Medium",
+      "resources": 2
+    },
+    {
+      "name": "Automatic mapping of service account",
+      "severity": "Medium",
+      "resources": 1
+    },
+    {
+      "name": "Prevent containers from allowing command execution",
+      "severity": "Medium",
+      "resources": 2
+    }
+  ]
+}
