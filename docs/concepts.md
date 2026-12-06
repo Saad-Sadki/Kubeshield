@@ -241,3 +241,25 @@ purpose, decision 003) and "Prevent containers from allowing command execution".
 ### Check question Phase 5: where does admission run relative to authentication and RBAC, and why does that order matter?
 
 (Owner to answer in their own words, then record it here.)
+
+## Phase 6
+
+### What makes a before and after report believable (draft by Claude Code, owner to check and rewrite)
+
+- **A verdict has three values, not two.** ALLOWED needs proof the goal was reached, BLOCKED needs proof a control
+  refused, and everything else is ERROR. One ERROR fails the whole run (`attacks/run-all.sh`).
+- **The contract says why, not only what.** `tests/expected.json` names, per attack and state, the verdict, the
+  HTTP status in the audit log and the text the denial must contain. Attack 06 refused by Pod Security instead of
+  Kyverno would be BLOCKED and still fail.
+- **The audit log is a witness, not a control.** It is on in both states. It shows the attempt happened, who made
+  it and what the API server answered. Reading it is part of the run, because it rotates away within hours.
+- **RBAC "allow" and a refusal can appear together.** For attacks 02, 06 and 07 the audit entry says RBAC allowed
+  the request, then the response is 403 or 400: admission refused it afterwards. That is the request path.
+- **The audit log cannot see everything.** The packets of attacks 04 and 05 never touch the API server. The log
+  holds the `exec` that started them; the proof of the block is Hubble's drop record.
+- **From scratch, or it proves nothing.** `make report` deletes its inputs first, so a failed cycle leaves no
+  report rather than an old one.
+
+### Check question Phase 6: why must the attack scripts tell BLOCKED apart from ERROR?
+
+(Owner to answer in their own words, then record it here.)
