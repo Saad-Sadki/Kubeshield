@@ -36,6 +36,13 @@ spec:
           envFrom:
             - secretRef:
                 name: db-credentials
+          # "Ready" means "accepting TCP connections", so that `rollout status` in make baseline and make harden
+          # only returns once the database can answer (attack 04 and the reachability matrix connect to it).
+          # -h 127.0.0.1 matters: while initialising, postgres runs a temporary server on its Unix socket only.
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "shop"]
+            periodSeconds: 2
 ---
 apiVersion: v1
 kind: Service

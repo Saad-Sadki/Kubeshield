@@ -65,7 +65,9 @@ EOF
 # recorded, so the Deployment name is in requestObject (on a create, objectRef.name is empty: the name is not in
 # the URL). The default log mode is blocking, so the entry exists once kubectl returns; retry briefly anyway.
 for attempt in 1 2 3 4 5; do
-  if docker exec "${NODE}" sh -c "cat ${LOG_DIR}/audit-*.log ${LOG_DIR}/audit.log 2>/dev/null" | python3 -I -c '
+  # One glob, "audit*.log": naming audit-*.log separately makes cat exit 1 on a cluster that has not rotated
+  # yet, and pipefail then fails the test although the entry is there. Rotated names sort before audit.log.
+  if docker exec "${NODE}" sh -c "cat ${LOG_DIR}/audit*.log" | python3 -I -c '
 import json, sys
 probe = sys.argv[1]
 

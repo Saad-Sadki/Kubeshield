@@ -7,13 +7,15 @@
 # baseline would then have its insecure Deployments refused, and an attack run straight after make harden could
 # meet no policy at all.
 #
-# How: ask the API server itself, with two server-side dry-runs in namespace shop (they go through the whole
-# admission chain, webhooks included, but nothing is stored):
+# How: ask the API server itself, with two server-side dry-runs in namespace default (they go through the whole
+# admission chain, webhooks included, but nothing is stored). Not namespace shop: on a fresh cluster make baseline
+# and make harden call this before shop exists. The policies cover default like shop (only system namespaces are
+# excluded).
 #   good  a pod that passes every policy, pinned image      hardened: accepted AND labelled by the mutation
 #                                                           baseline: accepted, no owner label
 #   bad   the same pod with the image tag "latest"          hardened: refused by disallow-latest-tag
 #                                                           baseline: accepted
-# Both pods pass Pod Security "restricted", so only Kyverno can tell the two states apart here.
+# Both pods pass Pod Security "restricted", so only Kyverno can tell the two states apart.
 set -euo pipefail
 
 # shellcheck source=common.sh
@@ -42,7 +44,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: kubeshield-admission-probe
-  namespace: shop
+  namespace: default
 spec:
   automountServiceAccountToken: false
   securityContext:
@@ -76,7 +78,7 @@ def verdict(answer):
         labels = json.loads(answer)["metadata"].get("labels", {})
     except ValueError:
         return "other"
-    return "labelled" if labels.get("kubeshield.io/owner") == "shop" else "unlabelled"
+    return "labelled" if labels.get("kubeshield.io/owner") == "default" else "unlabelled"
 print(verdict(sys.argv[1]) + "|" + verdict(sys.argv[2]))
 ' "${good}" "${bad}"
 }
