@@ -17,6 +17,12 @@ if [[ "${INSTALLED}" != "${PINNED}" ]]; then
   exit 1
 fi
 
+# "scan.sh --preflight" stops here: make report calls it first, so a missing or wrong kubescape fails the cycle
+# at the start and not ten minutes in.
+if [[ "${1:-}" == --preflight ]]; then
+  exit 0
+fi
+
 STATE="$(kubectl get namespace shop -o jsonpath='{.metadata.labels.kubeshield\.io/state}')"
 case "${STATE}" in
   baseline | hardened) ;;
@@ -24,9 +30,13 @@ case "${STATE}" in
 esac
 
 OUT_DIR="${REPO_ROOT}/docs/kubescape"
-mkdir -p "${OUT_DIR}"
+mkdir -p "${OUT_DIR}" "${REPO_ROOT}/results"
 JSON_OUT="${OUT_DIR}/${STATE}.json"
 TXT_OUT="${OUT_DIR}/${STATE}.txt"
+SCORE_OUT="${REPO_ROOT}/results/scan-${STATE}.json"
+# Remove the previous outputs first: the scan's exit code is ignored below, so without this a scan that failed
+# outright would leave the last run's score looking like today's.
+rm -f "${JSON_OUT}" "${TXT_OUT}" "${SCORE_OUT}"
 
 echo "== kubescape ${PINNED}, framework nsa, namespace shop, state=${STATE}" >&2
 
@@ -38,10 +48,15 @@ kubescape scan framework nsa \
   --host-scan=false \
   --format json --format-version v2 --output "${JSON_OUT}" \
   --logger error || true   # kubescape's own exit code reflects failed controls, not a script error
+if [[ ! -s "${JSON_OUT}" ]]; then
+  echo "FAIL: kubescape wrote no report for state=${STATE} (it needs internet access to fetch the framework)" >&2
+  exit 1
+fi
 
-# A short, readable summary for docs/ (the full JSON is the evidence; this is what a reader opens first).
+# A short, readable summary for docs/ (the full JSON is the evidence; this is what a reader opens first),
+# and the same numbers as small JSON in results/ for scripts/report.py.
 python3 -I -c '
-import json, sys
+import datetime, json, sys
 data = json.load(open(sys.argv[1]))
 summary = data["summaryDetails"]
 compliance_score = summary["complianceScore"]
@@ -59,7 +74,15 @@ if failed:
         print(f"  - [{severity}] {name} ({count} resource(s))")
 else:
     print("No failed controls.")
-' "${JSON_OUT}" "${STATE}" >"${TXT_OUT}"
+with open(sys.argv[3], "w") as f:
+    json.dump({
+        "state": sys.argv[2], "framework": "nsa", "namespace": "shop", "kubescape": sys.argv[4],
+        "time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "score": round(compliance_score, 1),
+        "failed": [{"name": n, "severity": s, "resources": c} for n, s, c in failed],
+    }, f, indent=2)
+    f.write("\n")
+' "${JSON_OUT}" "${STATE}" "${SCORE_OUT}" "${PINNED}" >"${TXT_OUT}"
 
 cat "${TXT_OUT}"
 echo "Full report: ${JSON_OUT}" >&2

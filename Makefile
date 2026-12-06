@@ -33,20 +33,22 @@ drift: ## (hardened) Remove each network policy in turn; the reachability test m
 admission-audit: ## (baseline) Run the Kyverno policies report-only; save what they would reject (docs/admission/)
 	@bash scripts/admission-audit.sh
 
-attack: ## (Phase 2+) Run the attack suite for the current state
-	@echo "Not implemented yet: Phase 2"; exit 1
+attack: ## Run the 8 attacks against the current state; writes results/<state>.json
+	@bash attacks/run-all.sh
 
-report: ## (Phase 6) Full cycle and report
-	@echo "Not implemented yet: Phase 6"; exit 1
+report: ## Full cycle (baseline, attack, scan, harden, attack, scan) and docs/report.md
+	@bash scripts/report-cycle.sh
 
 lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
 	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh attacks/*.sh
 	yamllint cluster app hardening tests
 
-test: lint ## Lint, verdict logic, kyverno test, audit log, RBAC, reachability, admission. Grows with each phase.
+test: lint ## Lint, offline logic tests, then the live checks of the current state, ending with the attack contract
 	@bash tests/lib-test.sh
+	@python3 -I tests/report-test.py
 	@bash tests/kyverno-check.sh
 	@bash tests/audit-check.sh
 	@bash tests/rbac-check.sh
 	@bash tests/reachability.sh
 	@bash tests/admission-check.sh
+	@bash tests/expected-check.sh
