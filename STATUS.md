@@ -1,9 +1,9 @@
 # KubeShield status
 
-Last updated: 2026-12-06 (session 7)
+Last updated: 2026-12-06 (session 8)
 
 ## Current phase
-Phase 5: Admission control (K5). State: done (acceptance test passed this session; check question not yet answered by the owner)
+Phase 6: Attack runner and report. State: done (acceptance test passed this session; check question not yet answered by the owner)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
@@ -11,30 +11,34 @@ Phase 5: Admission control (K5). State: done (acceptance test passed this sessio
 - Phase 2: acceptance test passed (2026-11-15): attacks 01, 03, 08 ALLOWED after `make baseline`, BLOCKED after `make harden`
 - Phase 3: acceptance test passed (2026-11-15): attacks 02 and 07 BLOCKED when hardened, all three workloads Running and Ready
 - Phase 4: acceptance test passed (2026-12-05): reachability test passes hardened and fails when any of the 6 network policies is removed
-- Phase 5: acceptance test passed (2026-12-06): see "This session"
+- Phase 5: acceptance test passed (2026-12-06): attack 06 BLOCKED naming the Kyverno policies, `kyverno test` green
+- Phase 6: acceptance test passed (2026-12-06): see "This session"
 
 ## This session
-- All three Phase 5 sessions in one: Kyverno v1.19.2 (chart 3.9.2) pinned and installed by `make up` (`scripts/install-kyverno.sh`); CLI v1.19.2 installed by hand in `~/.local/bin` (checksum verified)
-- Attack `06-untrusted-image.sh` (restricted-compliant pod, only its image `quay.io/prometheus/busybox:latest` is wrong): ALLOWED in baseline first, then BLOCKED by Kyverno naming `disallow-latest-tag` and `restrict-image-registries`
-- `hardening/40-admission/`: 6 CEL `ValidatingPolicy` (Deny, failurePolicy Fail, all non-system namespaces), 1 `MutatingPolicy` (default `kubeshield.io/owner` label on new pods), 1 `PolicyException` (one netshoot digest in `sandbox`, expires 2027-06-30); `audit-mode/` + `make admission-audit` -> `docs/admission/policy-reports-baseline.txt` (24 would-be rejections)
-- `make harden` applies admission first and `make baseline` removes the policies (controller stays); both wait for enforcement (`scripts/wait-admission.sh`). Tests: `tests/kyverno-check.sh` (offline `kyverno test`, 21 good/bad resources, 127 verdicts) and `tests/admission-check.sh` (live dry-run contract) in `make test`; policy -> attack table in `docs/admission/README.md`
-- **Acceptance test**, twice in a row: `make baseline` -> attacks 01-08 all ALLOWED, Kyverno 4/4 controllers up with 0 policies, `make test` green; `make harden` -> attacks 01-08 all BLOCKED, 06 evidence `admission webhook "vpol.validate.kyverno.svc-fail" denied the request: Policy restrict-image-registries failed ...; Policy disallow-latest-tag failed ...`, `kyverno test` 139 passed/0 failed, `make test` green. Cluster left hardened
+- Both Phase 6 sessions in one: `attacks/run-all.sh` (`make attack`) writes `results/<state>.json`, each verdict with its audit log entry (`scripts/audit_evidence.py`), non-zero on any ERROR or missing entry
+- `make report` (`scripts/report-cycle.sh`): baseline, attack, scan, harden, attack, scan, then `scripts/report.py` builds `docs/report.md` (results, evidence, audit entries, reachability matrices, kubescape scores)
+- `tests/expected.json` is the contract (verdict, audit HTTP status, text of the hardened denial). `make test` now checks the committed results and runs all 8 attacks live; `tests/report-test.py` tests the pipeline offline
+- **Acceptance test:** `make down && make up && make report` from a zero cluster, then `make report` again: `PASS: docs/report.md written`, 8 rows, 8/8 ALLOWED in baseline, 8/8 BLOCKED hardened; kubescape 46.6% -> 79.4%; `make test` green in both states. Cluster left hardened
+- Checked that it fails when it should: `dev-user` given exec while hardened -> `FAIL: ... attack 08 exec-into-pod: ALLOWED, expected BLOCKED`; database scaled to 0 -> attacks 04 and 08 `ERROR`, `run-all.sh` exit 1
 
 ## Decisions
-- CEL `policies.kyverno.io/v1` kinds instead of the deprecated `ClusterPolicy`; v1.19.2 over fresh v1.20.0; cluster-wide minus system namespaces; validation fails closed, mutation fails open; admission applied before the app in `make harden`; five conditions for an acceptable exception (`docs/decisions/008-admission-policy-shape.md`)
+- Audit evidence is collected right after each suite, not when the report is built, because the log rotates within hours; the contract checks the reason as well as the verdict; each state is scanned while the cluster is in it (`docs/decisions/009-report-pipeline.md`)
 
 ## Problems and open questions
-- Fixed, worth knowing: `tests/audit-check.sh` (Phase 1) failed after Kyverno arrived: `FAIL: no audit entry for the creation of deployment shop/frontend`. Kyverno makes ~70% of audit traffic, the 50 MB log rotated (`audit-2026-12-06T01-34-15.845.log`) and the test read only `audit.log`. It now creates its own zero-replica Deployment, finds that creation (HTTP 201, level Request) in all audit files, and deletes it
-- Open, for Phase 6: with `audit-log-maxsize 50` / `maxbackup 3`, the audit log keeps only hours of history under Kyverno. The report must read rotated files and run right after the attacks; or trim Kyverno's read-only noise in `cluster/audit-policy.yaml` (needs an API server restart or cluster rebuild, which could also fix the single-file audit-policy mount problem noted in Phase 4)
-- Traps found (all guarded now): CEL `image()` names Docker Hub `index.docker.io`; `kyverno test` counts `Excluded` rows as passes; `kyverno apply` loads 0 policies from kustomize output and still reports "fail: 0"
-- When Windows runs a script directly as WSL's top-level login shell (`wsl bash -l script.sh`), the exit code seen in Git Bash is unreliable (1 for a passing `audit-check.sh`, 0 for a failing `make test`). Judge by output, or run `make` inside WSL as usual
-- Still open from before: kubescape installed by hand (now also the Kyverno CLI); `kubeconform` not wired into `make lint` (would need the Cilium and Kyverno CRD schemas); a pre-existing yamllint line-length *warning* in `hardening/10-rbac/backend-role.yaml`
+- Fixed, present since Phase 5: `make baseline` and `make harden` failed on a fresh cluster (`FAIL: after 2 minutes Kyverno admission is not open: wanted unlabelled|unlabelled, got other|other`). The admission probe used namespace `shop` before it existed; it now uses `default`. The old cluster hid it
+- Fixed: `tests/audit-check.sh` would fail on a cluster whose audit log had not rotated yet (`cat audit-*.log` exits 1, `pipefail`)
+- Fixed: the report first attached a 403 to attack 08's successful baseline exec. `kubectl exec` tries a WebSocket `get` (refused, `dev-user` holds only `create`) and falls back to a `create`; the last request is now kept
+- Added a database readiness probe as prevention: no failure was reproduced (it listens within a second here), but a slower machine could give attack 04 a spurious ERROR
+- Still open: after a Docker Desktop restart the control plane stays `Exited (127)` (seen again this session; `docker start kubeshield-control-plane` fixes it). Mounting the `cluster/` directory instead of the single audit policy file would likely avoid it; matters for the Phase 8 quick start
+- For Phase 7: the cycle needs internet (image pulls, quay.io for attack 06, the kubescape framework); CI must install the pinned kubescape and Kyverno CLI, installed by hand here
+- Still open: `kubeconform` not in `make lint` (run by hand this session on both app overlays: valid); one yamllint line-length *warning* in `hardening/10-rbac/backend-role.yaml`
+- Before publishing (Phase 8): `docs/report.md` cites `results/evidence/` files that are not committed (the report says so)
 
 ## Concepts to review in the Claude Project
-- Request path: authentication -> RBAC -> mutating admission -> schema validation -> validating admission (Pod Security plugin, then webhooks) -> etcd; audit vs enforce (`validationActions`); webhook failure policy; Kyverno autogen for pod controllers; mutation only at creation; PolicyException scope and expiry (summary in `docs/concepts.md`, Phase 5)
-- Check question Phase 5 (not yet answered): Where does admission run relative to authentication and RBAC, and why does that order matter?
-- Still open, not marked answered: check questions of Phase 2, Phase 3 and Phase 4
-- Worth double-checking: the claim that `PodSecurity` runs before `ValidatingAdmissionWebhook` so Kyverno never sees attacks 02/07 in `shop` (observed: only Pod Security's message comes back; derived from the plugin order, not traced in Kyverno's logs); and whether failing closed (`failurePolicy: Fail`) is the right trade-off for a real cluster
+- ALLOWED / BLOCKED / ERROR; a contract that checks the reason; the audit log as witness not control (RBAC "allow" next to a 403 means admission refused); what the audit log cannot see (network traffic); why a report must be rebuilt from scratch (draft in `docs/concepts.md`, Phase 6)
+- Check question Phase 6 (not yet answered): Why must the attack scripts tell BLOCKED apart from ERROR?
+- Still open, not marked answered: check questions of Phase 2, Phase 3, Phase 4 and Phase 5
+- Worth double-checking: attacks 04 and 05 have only the `exec` in the audit log, so their proof of blocking rests on Hubble; is that wording in the report clear enough?
 
 ## Next
-- Phase 6 (Attack runner and report), session 1: write `attacks/run-all.sh` to run attacks 01-08 for the current state and write `results/<state>.json`, exiting non-zero on any ERROR; decide how the report reads the rotating audit log
+- Phase 7 (Continuous integration), first task: the fast job in `.github/workflows/ci.yml` (shellcheck, yamllint, kubeconform on rendered manifests, `kyverno test`). The repo has no GitHub remote yet; one is needed first
