@@ -1,0 +1,16 @@
+# Phase 5: admission control with Kyverno (the controller itself is installed by scripts/install-kyverno.sh and
+# stays in both states; this layer is only the policies). Applied last by make harden, removed by make baseline.
+#   policies/    six ValidatingPolicies in Deny mode: the rules (what attack each one stops: docs/admission/README.md)
+#   mutations/   one MutatingPolicy: a default owner label on every new pod
+#   exceptions/  one PolicyException: a reviewed debug image in the sandbox namespace
+# Only NEW cluster objects, none shared with another layer, so like 30-network this layer does not rebuild the
+# app overlay (decision 005). kyverno-values.yaml (helm) and audit-mode/ are not part of this layer.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs: {kubeshield.io/hardening: "true"}
+    includeSelectors: false
+resources:
+  - policies
+  - mutations/add-default-owner-label.yaml
+  - exceptions/sandbox-netshoot-debug-image.yaml

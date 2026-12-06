@@ -19,6 +19,14 @@ done
 for kind in clusterrolebindings clusterroles; do
   kubectl delete "${kind}" -l "${HARDENING_LABEL}" --ignore-not-found
 done
+# Phase 5: the Kyverno policies and the exception. The Kyverno controller itself stays installed (it is not a
+# hardening object and has no hardening label); only what it enforces goes.
+kubectl delete policyexceptions.policies.kyverno.io --all-namespaces -l "${HARDENING_LABEL}" --ignore-not-found
+for kind in validatingpolicies.policies.kyverno.io mutatingpolicies.policies.kyverno.io; do
+  kubectl delete "${kind}" -l "${HARDENING_LABEL}" --ignore-not-found
+done
+# Kyverno must have STOPPED enforcing before the insecure overlay arrives, or its "latest" images are refused.
+bash "${REPO_ROOT}/scripts/wait-admission.sh"
 
 # 2. Apply the insecure overlay (base app plus the flaws).
 kubectl apply -k "${REPO_ROOT}/app/overlays/insecure"

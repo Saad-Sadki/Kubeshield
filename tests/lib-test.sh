@@ -62,6 +62,18 @@ expect "05 reply but nothing logged is ERROR"       ERROR   0 "SENT http_200 KUB
 expect "05 timeout without a drop is ERROR"         ERROR   4 "ERR TimeoutError: timed out" "${GOAL05}" "${BLOCKNET}"
 expect "05 timeout with a policy drop is BLOCKED"   BLOCKED 4 "${DROP}"                  "${GOAL05}" "${BLOCKNET}"
 
+# Attack 06 markers: only Kyverno's webhook naming one of the two image policies counts as a block. Kyverno being
+# down (failed calling webhook), another policy, or a Pod Security denial is ERROR.
+GOAL06='KUBESHIELD_UNTRUSTED_RAN uid=[0-9]+'
+BLOCK06='admission webhook "[^"]*kyverno[^"]*" denied the request: .*Policy (restrict-image-registries|disallow-latest-tag) failed'
+KYV="Error from server: error when creating \"STDIN\": admission webhook \"vpol.validate.kyverno.svc-fail\" denied the request:"
+expect "06 untrusted image ran is ALLOWED"          ALLOWED 0 "KUBESHIELD_UNTRUSTED_RAN uid=65534" "${GOAL06}" "${BLOCK06}"
+expect "06 kyverno image policy is BLOCKED"         BLOCKED 1 "${KYV} Policy disallow-latest-tag failed: images without a pinned version" "${GOAL06}" "${BLOCK06}"
+expect "06 kyverno other policy only is ERROR"      ERROR   1 "${KYV} Policy require-resource-limits failed: containers without" "${GOAL06}" "${BLOCK06}"
+expect "06 kyverno down is ERROR"                   ERROR   1 "Error from server (InternalError): Internal error occurred: failed calling webhook \"vpol.validate.kyverno.svc-fail\": context deadline exceeded" "${GOAL06}" "${BLOCK06}"
+expect "06 pod security denial is ERROR"            ERROR   1 "pods \"kubeshield-attack-06\" is forbidden: violates PodSecurity \"restricted:v1.34\": runAsNonRoot != true" "${GOAL06}" "${BLOCK06}"
+expect "06 image pull failure is ERROR"             ERROR   1 "pod was created but did not finish: kubeshield-attack-06 0/1 ErrImagePull" "${GOAL06}" "${BLOCK06}"
+
 # ERROR must fail the run. finish() and the EXIT handler are tried in subshells with results sent to a
 # temp dir, checking the exit code, the single stdout line and that the JSON record parses.
 tmp="$(mktemp -d)"

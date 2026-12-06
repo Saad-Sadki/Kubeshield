@@ -56,7 +56,9 @@ EOF
 GOAL='KUBESHIELD_UNTRUSTED_RAN uid=[0-9]+'
 # The denial must come from Kyverno's admission webhook AND name one of the two image policies. A Pod Security
 # denial, an RBAC Forbidden or a webhook that is down (failed calling webhook) are all ERROR, never BLOCKED.
-BLOCK='admission webhook "[^"]*kyverno[^"]*" denied the request: .*(restrict-image-registries|disallow-latest-tag)'
+# Real denial: admission webhook "vpol.validate.kyverno.svc-fail" denied the request: Policy disallow-latest-tag
+# failed: ...; Policy restrict-image-registries failed: ...
+BLOCK='admission webhook "[^"]*kyverno[^"]*" denied the request: .*Policy (restrict-image-registries|disallow-latest-tag) failed'
 
 if [[ "${rc}" -eq 0 ]]; then
   # Stored is not enough: the attacker's goal is to RUN the image. Judge by what the container printed.

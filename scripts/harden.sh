@@ -15,6 +15,13 @@ for kind in clusterrolebindings clusterroles serviceaccounts; do
   kubectl delete "${kind}" --all-namespaces -l "kubeshield.io/insecure=true" --ignore-not-found
 done
 
+# 1b. Admission policies BEFORE any workload changes: the gate goes up before anyone walks through it. Every
+#     Deployment applied below is then judged by Kyverno in Deny mode (so make harden itself proves the hardened
+#     app is admissible), and every new pod gets the default owner label. Applied again, unchanged, by the loop
+#     in step 3 with the other layers.
+kubectl apply -k "${REPO_ROOT}/hardening/40-admission"
+bash "${REPO_ROOT}/scripts/wait-admission.sh"
+
 # 2. Apply the hardened app. kubectl apply compares with what it applied last time, so fields the
 #    hardened overlay no longer sets (the shop-admin account, the "privileged" Pod Security label,
 #    the state label value "baseline") are removed from the live objects.

@@ -1,0 +1,36 @@
+# The one documented exception (decision 008 says when an exception is acceptable).
+# Need: the platform team debugs network problems with netshoot, a toolbox image published on Docker Hub by an
+# individual (docker.io/nicolaka/...), so restrict-image-registries refuses it. Rather than approving the whole
+# account, ONE reviewed build is allowed, in ONE namespace, for ONE policy, until a fixed date.
+#   - policyRefs: only restrict-image-registries is lifted. The pod must still pass every other policy
+#     (pinned version, limits, non-root, read-only root filesystem, nothing privileged).
+#   - matchConditions: namespace sandbox, and every container image is exactly the reviewed digest. A digest
+#     names the content itself, so the registry owner cannot swap the image behind the exception.
+#   - expiresAt: after this date Kyverno ignores the exception and the image is refused again; make test then
+#     fails on purpose until someone re-reviews it and moves the date, or deletes the exception.
+# Bare pods only (`kubectl run` style): a Deployment wrapping the image is still refused (decision 008).
+# Exceptions are only honoured in the kyverno namespace (kyverno-values.yaml), which only cluster-admin can write.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: sandbox-netshoot-debug-image
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: restrict-image-registries
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: only-in-sandbox
+      expression: request.namespace == 'sandbox'
+    - name: only-the-reviewed-image
+      expression: >-
+        has(object.spec.containers)
+        && (object.spec.containers
+              + object.spec.?initContainers.orValue([])
+              + object.spec.?ephemeralContainers.orValue([])).all(c, c.image ==
+          'docker.io/nicolaka/netshoot:v0.17@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a')
+  expiresAt: "2027-06-30T00:00:00Z"
+  properties:
+    reason: network debugging toolbox for the platform team, reviewed build only
+    ticket: KS-0042 (fake ticket number, this is a lab)
+    reviewedBy: platform-team

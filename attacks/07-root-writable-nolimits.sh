@@ -5,7 +5,9 @@
 # burn any resources.
 # Baseline: Pod Security "privileged" admits the pod. Hardened: "restricted" refuses a pod that may run as root.
 # Honest scope: Pod Security checks the root and escalation settings, but NOT limits or a read-only filesystem.
-# Those two are enforced by Kyverno in Phase 5; tests/pod-security-check.sh proves the hardened app has them anyway.
+# Those two are enforced by Kyverno (Phase 5: require-resource-limits, require-read-only-root-filesystem). In shop,
+# Pod Security refuses this pod first, so Kyverno never sees it; tests/admission-check.sh sends the same pod to a
+# namespace without Pod Security and shows Kyverno refusing it on its own (the second line).
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
