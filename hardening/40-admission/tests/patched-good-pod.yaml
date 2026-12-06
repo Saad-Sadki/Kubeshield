@@ -1,0 +1,26 @@
+# Expected result of add-default-owner-label on good-pod (resources.yaml): the same pod plus one label.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-pod
+  namespace: sandbox
+  labels:
+    app: good
+    kubeshield.io/owner: sandbox
+  annotations: {kubeshield.io/expect: allow}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}

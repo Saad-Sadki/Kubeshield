@@ -1,0 +1,11 @@
+# Test namespace for tests/admission-check.sh. Nothing ever runs in it: every test resource is sent as a
+# server-side dry-run, which passes through the whole admission chain and is then thrown away.
+# NO Pod Security labels, on purpose: it stands for a namespace someone created without them. In it, Kyverno is
+# the only admission control, so the attack 02 and 07 pods show what the second line does on its own.
+# The PolicyException in hardening/40-admission/exceptions also names this namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sandbox
+  labels:
+    kubeshield.io/test-fixture: "true"

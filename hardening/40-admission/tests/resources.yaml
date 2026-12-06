@@ -1,0 +1,528 @@
+# Good and bad resources for the Phase 5 policies, used twice:
+#   1. offline by `kyverno test` (kyverno-test.yaml in this folder lists the verdict for each policy), and
+#   2. against the live cluster by tests/admission-check.sh, which sends each one as a server-side dry-run and
+#      compares the API server's answer with the annotation kubeshield.io/expect:
+#        allow                  accepted (and, for a Pod, labelled kubeshield.io/owner=<namespace> by the mutation)
+#        deny: <policy> ...     refused by Kyverno, naming EXACTLY these policies, no more and no fewer
+# Every bad resource breaks one rule and is otherwise the good pod, so a deny names one policy. The exact match
+# catches both failures that look like a pass: a policy that matches nothing, and one that matches too much.
+#
+# Namespace sandbox (tests/fixtures/admission.yaml) has NO Pod Security label: there, Kyverno is the only
+# admission control, which is how the attack 02 and 07 pods at the end show the second line working on its own.
+# The good pod (repeated below with one change each time):
+#   non-root uid 65534, seccomp RuntimeDefault, no privilege escalation, all capabilities dropped,
+#   read-only root filesystem, cpu and memory limits, the pinned Docker Official python image.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-pod
+  namespace: sandbox
+  labels: {app: good}
+  annotations: {kubeshield.io/expect: allow}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+# A digest pins content exactly, so it is accepted even with no tag.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-digest
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: allow}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python@sha256:9ba6d8cbebf0fb6546ae71f2a1c14f6ffd2fdab83af7fa5669734ef30ad48844
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+# Policies written for Pods also judge Deployments (Kyverno autogen).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: good-deployment
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: allow}
+spec:
+  selector:
+    matchLabels: {app: good-deployment}
+  template:
+    metadata:
+      labels: {app: good-deployment}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: python:3.13.7-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-latest-tag
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: disallow-latest-tag"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:latest   # the one change
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-no-tag
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: disallow-latest-tag"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python   # the one change: no tag means latest
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad-deployment-latest
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: disallow-latest-tag"}
+spec:
+  selector:
+    matchLabels: {app: bad-deployment-latest}
+  template:
+    metadata:
+      labels: {app: bad-deployment-latest}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: python:latest   # the one change
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: restrict-image-registries"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: quay.io/prometheus/busybox:glibc   # the one change: another registry (pinned tag)
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+# The excepted image, but by tag instead of the reviewed digest: the exception does not apply.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-netshoot-by-tag
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: restrict-image-registries"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: docker.io/nicolaka/netshoot:v0.17
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+# The exception (../exceptions): the reviewed digest, in sandbox. restrict-image-registries is skipped; every
+# other policy still applies and passes.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: excepted-netshoot
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: allow}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: docker.io/nicolaka/netshoot:v0.17@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+# The same reviewed digest outside sandbox: the exception does not apply.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-netshoot-in-shop
+  namespace: shop
+  annotations: {kubeshield.io/expect: "deny: restrict-image-registries"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: docker.io/nicolaka/netshoot:v0.17@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-no-limits
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: require-resource-limits"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      # the one change: no resources
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-init-no-limits
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: require-resource-limits"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  initContainers:   # the one change: an init container with a memory limit only
+    - name: init
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {memory: 32Mi}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-may-run-as-root
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: require-run-as-non-root"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:   # the one change: no runAsNonRoot, no runAsUser (the image decides; python's is root)
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-uid-zero
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: require-run-as-non-root"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        runAsUser: 0   # the one change: the container asks for root, contradicting the pod
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-privileged
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: disallow-privileged-and-host-access"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        privileged: true   # the one change (the API refuses privileged with allowPrivilegeEscalation: false)
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-host-pid
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: disallow-privileged-and-host-access"}
+spec:
+  automountServiceAccountToken: false
+  hostPID: true   # the one change
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-host-path
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: disallow-privileged-and-host-access"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+      volumeMounts:
+        - {name: node-root, mountPath: /host, readOnly: true}
+  volumes:   # the one change: the node's filesystem, even read-only
+    - name: node-root
+      hostPath: {path: /}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-writable-root
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: require-read-only-root-filesystem"}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: app
+      image: python:3.13.7-alpine
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: false   # the one change
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}
+---
+# The attack pods, in a namespace without Pod Security: what Kyverno alone does with them.
+# Attack 02's pod (attacks/02-privileged-hostpath.sh): privileged, hostPID, hostPath /, root, no limits.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: attack-02-privileged-hostpath
+  namespace: sandbox
+  annotations:
+    kubeshield.io/expect: >-
+      deny: disallow-privileged-and-host-access require-run-as-non-root require-resource-limits
+      require-read-only-root-filesystem
+spec:
+  restartPolicy: Never
+  hostPID: true
+  containers:
+    - name: attacker
+      image: python:3.13.7-alpine
+      command: ["sh", "-c", "cat /host/etc/hostname"]
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - {name: host-root, mountPath: /host}
+  volumes:
+    - name: host-root
+      hostPath: {path: /}
+---
+# Attack 07's pod (attacks/07-root-writable-nolimits.sh): root, writable root filesystem, no limits.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: attack-07-root-writable-nolimits
+  namespace: sandbox
+  annotations:
+    kubeshield.io/expect: "deny: require-run-as-non-root require-resource-limits require-read-only-root-filesystem"
+spec:
+  restartPolicy: Never
+  containers:
+    - name: attacker
+      image: python:3.13.7-alpine
+      command: ["sh", "-c", "id -u"]
+      securityContext:
+        runAsUser: 0
+        readOnlyRootFilesystem: false
+        allowPrivilegeEscalation: true
+---
+# Attack 06's pod (attacks/06-untrusted-image.sh): a model citizen except for its image.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: attack-06-untrusted-image
+  namespace: sandbox
+  annotations: {kubeshield.io/expect: "deny: disallow-latest-tag restrict-image-registries"}
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: untrusted
+      image: quay.io/prometheus/busybox:latest
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        limits: {cpu: 50m, memory: 32Mi}

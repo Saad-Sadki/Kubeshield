@@ -1,0 +1,242 @@
+# `kyverno test` for the Phase 5 policies, run offline by `make test` (tests/kyverno-check.sh): no cluster needed.
+# Every validating policy gets a verdict for every resource in resources.yaml, failures AND passes, so a policy
+# that matches nothing (all pass) or too much (an unexpected fail) breaks the test. The verdicts are the same as
+# each resource's kubeshield.io/expect annotation, which tests/admission-check.sh checks against the live cluster.
+# Results: fail = the policy refuses it; pass = the policy accepts it; skip = the exception lifted the policy.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: kubeshield-admission
+policies:
+  - ../policies/disallow-latest-tag.yaml
+  - ../policies/restrict-image-registries.yaml
+  - ../policies/require-resource-limits.yaml
+  - ../policies/require-run-as-non-root.yaml
+  - ../policies/disallow-privileged-and-host-access.yaml
+  - ../policies/require-read-only-root-filesystem.yaml
+  - ../mutations/add-default-owner-label.yaml
+exceptions:
+  - ../exceptions/sandbox-netshoot-debug-image.yaml
+resources:
+  - resources.yaml
+results:
+  # The mutation: good-pod comes out with the default owner label (patched-good-pod.yaml is the expected pod);
+  # a pod that already names an owner is not touched (it would show as skip), checked live by admission-check.
+  - policy: add-default-owner-label
+    kind: Pod
+    result: pass
+    resources:
+      - good-pod
+    patchedResources: patched-good-pod.yaml
+  # disallow-latest-tag
+  - policy: disallow-latest-tag
+    kind: Pod
+    result: fail
+    resources:
+      - bad-latest-tag
+      - bad-no-tag
+      - attack-06-untrusted-image
+  - policy: disallow-latest-tag
+    kind: Pod
+    result: pass
+    resources:
+      - good-pod
+      - good-digest
+      - bad-registry
+      - bad-netshoot-by-tag
+      - excepted-netshoot
+      - bad-netshoot-in-shop
+      - bad-no-limits
+      - bad-init-no-limits
+      - bad-may-run-as-root
+      - bad-uid-zero
+      - bad-privileged
+      - bad-host-pid
+      - bad-host-path
+      - bad-writable-root
+      - attack-02-privileged-hostpath
+      - attack-07-root-writable-nolimits
+  - policy: disallow-latest-tag
+    kind: Deployment
+    result: fail
+    resources:
+      - bad-deployment-latest
+  - policy: disallow-latest-tag
+    kind: Deployment
+    result: pass
+    resources:
+      - good-deployment
+  # restrict-image-registries
+  - policy: restrict-image-registries
+    kind: Pod
+    result: fail
+    resources:
+      - bad-registry
+      - bad-netshoot-by-tag
+      - bad-netshoot-in-shop
+      - attack-06-untrusted-image
+  - policy: restrict-image-registries
+    kind: Pod
+    result: skip
+    resources:
+      - excepted-netshoot
+  - policy: restrict-image-registries
+    kind: Pod
+    result: pass
+    resources:
+      - good-pod
+      - good-digest
+      - bad-latest-tag
+      - bad-no-tag
+      - bad-no-limits
+      - bad-init-no-limits
+      - bad-may-run-as-root
+      - bad-uid-zero
+      - bad-privileged
+      - bad-host-pid
+      - bad-host-path
+      - bad-writable-root
+      - attack-02-privileged-hostpath
+      - attack-07-root-writable-nolimits
+  - policy: restrict-image-registries
+    kind: Deployment
+    result: pass
+    resources:
+      - good-deployment
+      - bad-deployment-latest
+  # require-resource-limits
+  - policy: require-resource-limits
+    kind: Pod
+    result: fail
+    resources:
+      - bad-no-limits
+      - bad-init-no-limits
+      - attack-02-privileged-hostpath
+      - attack-07-root-writable-nolimits
+  - policy: require-resource-limits
+    kind: Pod
+    result: pass
+    resources:
+      - good-pod
+      - good-digest
+      - bad-latest-tag
+      - bad-no-tag
+      - bad-registry
+      - bad-netshoot-by-tag
+      - excepted-netshoot
+      - bad-netshoot-in-shop
+      - bad-may-run-as-root
+      - bad-uid-zero
+      - bad-privileged
+      - bad-host-pid
+      - bad-host-path
+      - bad-writable-root
+      - attack-06-untrusted-image
+  - policy: require-resource-limits
+    kind: Deployment
+    result: pass
+    resources:
+      - good-deployment
+      - bad-deployment-latest
+  # require-run-as-non-root
+  - policy: require-run-as-non-root
+    kind: Pod
+    result: fail
+    resources:
+      - bad-may-run-as-root
+      - bad-uid-zero
+      - attack-02-privileged-hostpath
+      - attack-07-root-writable-nolimits
+  - policy: require-run-as-non-root
+    kind: Pod
+    result: pass
+    resources:
+      - good-pod
+      - good-digest
+      - bad-latest-tag
+      - bad-no-tag
+      - bad-registry
+      - bad-netshoot-by-tag
+      - excepted-netshoot
+      - bad-netshoot-in-shop
+      - bad-no-limits
+      - bad-init-no-limits
+      - bad-privileged
+      - bad-host-pid
+      - bad-host-path
+      - bad-writable-root
+      - attack-06-untrusted-image
+  - policy: require-run-as-non-root
+    kind: Deployment
+    result: pass
+    resources:
+      - good-deployment
+      - bad-deployment-latest
+  # disallow-privileged-and-host-access
+  - policy: disallow-privileged-and-host-access
+    kind: Pod
+    result: fail
+    resources:
+      - bad-privileged
+      - bad-host-pid
+      - bad-host-path
+      - attack-02-privileged-hostpath
+  - policy: disallow-privileged-and-host-access
+    kind: Pod
+    result: pass
+    resources:
+      - good-pod
+      - good-digest
+      - bad-latest-tag
+      - bad-no-tag
+      - bad-registry
+      - bad-netshoot-by-tag
+      - excepted-netshoot
+      - bad-netshoot-in-shop
+      - bad-no-limits
+      - bad-init-no-limits
+      - bad-may-run-as-root
+      - bad-uid-zero
+      - bad-writable-root
+      - attack-07-root-writable-nolimits
+      - attack-06-untrusted-image
+  - policy: disallow-privileged-and-host-access
+    kind: Deployment
+    result: pass
+    resources:
+      - good-deployment
+      - bad-deployment-latest
+  # require-read-only-root-filesystem
+  - policy: require-read-only-root-filesystem
+    kind: Pod
+    result: fail
+    resources:
+      - bad-writable-root
+      - attack-02-privileged-hostpath
+      - attack-07-root-writable-nolimits
+  - policy: require-read-only-root-filesystem
+    kind: Pod
+    result: pass
+    resources:
+      - good-pod
+      - good-digest
+      - bad-latest-tag
+      - bad-no-tag
+      - bad-registry
+      - bad-netshoot-by-tag
+      - excepted-netshoot
+      - bad-netshoot-in-shop
+      - bad-no-limits
+      - bad-init-no-limits
+      - bad-may-run-as-root
+      - bad-uid-zero
+      - bad-privileged
+      - bad-host-pid
+      - bad-host-path
+      - attack-06-untrusted-image
+  - policy: require-read-only-root-filesystem
+    kind: Deployment
+    result: pass
+    resources:
+      - good-deployment
+      - bad-deployment-latest

@@ -43,8 +43,10 @@ lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
 	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh attacks/*.sh
 	yamllint cluster app hardening tests
 
-test: lint ## Lint, verdict-logic self-test, audit log, RBAC, reachability matrix. Grows with each phase.
+test: lint ## Lint, verdict logic, kyverno test, audit log, RBAC, reachability, admission. Grows with each phase.
 	@bash tests/lib-test.sh
+	@bash tests/kyverno-check.sh
 	@bash tests/audit-check.sh
 	@bash tests/rbac-check.sh
 	@bash tests/reachability.sh
+	@bash tests/admission-check.sh
