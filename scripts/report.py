@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""The before and after report, and the contract it is held to. Standard library only.
+
+  report.py                 build docs/report.md from results/ (exit 1 if the contract is violated)
+  report.py check FILE...   compare results/<state>.json files with tests/expected.json
+  report.py ids             print the attack ids of the contract, one per line
+
+The report contains nothing typed by hand about outcomes: verdicts, evidence, audit entries, matrix and
+scores all come from files that `make report` has just regenerated.
+"""
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+EXPECTED = ROOT / "tests" / "expected.json"
+RESULTS = ROOT / "results"
+REPORT = ROOT / "docs" / "report.md"
+STATES = ("baseline", "hardened")
+
+
+def load_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def check_run(run, expected):
+    """Every way a results file can fall short of the contract. An empty list means it holds."""
+    state = run.get("state")
+    if state not in STATES:
+        return ["unknown state %r" % state]
+    problems = []
+    rows = run.get("attacks", [])
+    wanted_ids = [a["id"] for a in expected["attacks"]]
+    got_ids = [r.get("attack") for r in rows]
+    if sorted(got_ids, key=str) != sorted(wanted_ids):
+        problems.append("%s: attacks %s, expected exactly %s" % (state, got_ids, wanted_ids))
+
+    for attack in expected["attacks"]:
+        label = "%s: attack %s %s" % (state, attack["id"], attack["name"])
+        row = next((r for r in rows if r.get("attack") == attack["id"]), None)
+        if row is None:
+            continue  # already reported above
+        want = attack[state]
+        if row.get("name") != attack["name"]:
+            problems.append("%s: result is named %r" % (label, row.get("name")))
+        if row.get("result") != want["result"]:
+            problems.append("%s: %s, expected %s" % (label, row.get("result"), want["result"]))
+            continue
+        # BLOCKED must be blocked by the control the contract names, not by some other refusal.
+        if want["result"] == "BLOCKED" and not re.search(attack["evidence_pattern"], row.get("evidence", "")):
+            problems.append("%s: BLOCKED, but the evidence does not show %s" % (label, attack["stopped_by"]))
+        audit = row.get("audit")
+        if not audit:
+            problems.append("%s: no audit log entry" % label)
+        elif audit.get("code") != want["audit_code"]:
+            problems.append("%s: the audit entry says HTTP %s, expected %s"
+                            % (label, audit.get("code"), want["audit_code"]))
+    return problems
+
+
+def cell(text):
+    """Make a value safe inside a markdown table cell."""
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def fenced(text):
+    return "```text\n%s\n```" % str(text).replace("```", "'''").strip("\n")
+
+
+def audit_short(audit):
+    if not audit:
+        return "**missing**"
+    who = audit.get("impersonated") or audit.get("user", "")
+    return "`%s` %s %s as %s: HTTP %s" % (
+        str(audit.get("auditID", ""))[:8], audit.get("verb"), audit.get("resource"),
+        who.replace("system:serviceaccount:", "sa:"), audit.get("code"))
+
+
+def audit_block(audit):
+    if not audit:
+        return "No audit log entry."
+    lines = [
+        "auditID        %s" % audit.get("auditID"),
+        "time           %s" % audit.get("timestamp"),
+        "level / stage  %s / %s" % (audit.get("level"), audit.get("stage")),
+        "user           %s" % audit.get("user"),
+    ]
+    if audit.get("impersonated"):
+        lines.append("acting as      %s" % audit["impersonated"])
+    lines += [
+        "request        %s %s %s/%s" % (audit.get("verb"), audit.get("resource"),
+                                         audit.get("namespace") or "(cluster)", audit.get("name") or "(none)"),
+        "RBAC decision  %s" % (audit.get("authorization") or "(not recorded)"),
+        "response       HTTP %s" % audit.get("code"),
+        "URI            %s" % audit.get("request"),
+    ]
+    return fenced("\n".join(lines))
+
+
+def render(expected, runs, scans, matrices, versions):
+    """Build the markdown. runs, scans and matrices are dicts keyed by state."""
+    problems = []
+    for state in STATES:
+        problems += check_run(runs[state], expected)
+        if runs[state].get("state") != state:
+            problems.append("results/%s.json holds a %r run" % (state, runs[state].get("state")))
+    rows = {state: {r["attack"]: r for r in runs[state].get("attacks", [])} for state in STATES}
+    total = len(expected["attacks"])
+    count = {
+        "baseline": sum(r.get("result") == "ALLOWED" for r in rows["baseline"].values()),
+        "hardened": sum(r.get("result") == "BLOCKED" for r in rows["hardened"].values()),
+    }
+
+    out = [
+        "# KubeShield: before and after",
+        "",
+        "<!-- Generated by `make report` (scripts/report.py). Do not edit by hand. -->",
+        "",
+        "The same %d attacks, run against the same app on the same cluster, before and after hardening." % total,
+        "",
+        "- Baseline: **%d of %d ALLOWED** (run %s)" % (count["baseline"], total, runs["baseline"].get("started")),
+        "- Hardened: **%d of %d BLOCKED** (run %s)" % (count["hardened"], total, runs["hardened"].get("started")),
+        "- Contract (`tests/expected.json`): **%s**" % ("FAILED" if problems else "PASS"),
+    ]
+    if problems:
+        out += ["", "## Contract failures", ""] + ["- " + cell(p) for p in problems]
+
+    out += [
+        "",
+        "## Results",
+        "",
+        "| ID | Attack | Baseline | Hardened | Stopped by | Evidence (hardened) | Audit log entry (hardened) |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for attack in expected["attacks"]:
+        base, hard = rows["baseline"].get(attack["id"], {}), rows["hardened"].get(attack["id"], {})
+        match = re.search(attack["evidence_pattern"], hard.get("evidence", ""))
+        snippet = "`%s`" % cell(match.group(0)) if match else "**no matching evidence**"
+        stopped = attack["stopped_by"] if hard.get("result") == "BLOCKED" else "**not stopped**"
+        out.append("| %s | %s | %s | %s | %s | %s | %s |" % (
+            attack["id"], cell(attack["title"]), base.get("result", "missing"), hard.get("result", "missing"),
+            cell(stopped), snippet, cell(audit_short(hard.get("audit")))))
+
+    out += [
+        "",
+        "Attacks 04 and 05 are network traffic, which the API server never sees. Their audit entry is the "
+        "`kubectl exec` that started the traffic (HTTP 101 in both states); the block itself is proven by "
+        "Hubble's drop record in the evidence column.",
+        "",
+        "## Evidence per attack",
+        "",
+        "`RBAC decision allow` next to a refused response means the request passed authorization and was refused "
+        "afterwards, at admission. The `results/evidence/` files some entries mention are written by each run and "
+        "not committed.",
+    ]
+    for attack in expected["attacks"]:
+        out += ["", "### %s: %s" % (attack["id"], attack["title"])]
+        for state in STATES:
+            row = rows[state].get(attack["id"], {})
+            out += ["", "**%s: %s**" % (state.capitalize(), row.get("result", "missing")), "",
+                    fenced(row.get("evidence", "no result")), "", audit_block(row.get("audit"))]
+
+    out += [
+        "",
+        "## Network reachability",
+        "",
+        "Rows are sources, columns are destinations, `-` is not tested. Output of `tests/reachability.sh`, "
+        "which fails if any cell differs from its contract.",
+    ]
+    for state in STATES:
+        out += ["", "### " + state.capitalize(), "", fenced(matrices[state])]
+
+    out += [
+        "",
+        "## kubescape score",
+        "",
+        "NSA framework, namespace `%s`, kubescape %s. A second opinion that does not depend on any script in "
+        "this repo." % (scans["hardened"]["namespace"], scans["hardened"]["kubescape"]),
+        "",
+        "| State | Compliance score | Failed controls |",
+        "| --- | --- | --- |",
+    ]
+    for state in STATES:
+        out.append("| %s | %.1f%% | %d |" % (state, scans[state]["score"], len(scans[state]["failed"])))
+    for state in STATES:
+        out += ["", "Failed in the %s state:" % state, ""]
+        out += ["- %s (%s, %d resource(s))" % (c["name"], c["severity"], c["resources"])
+                for c in scans[state]["failed"]] or ["- none"]
+
+    out += [
+        "",
+        "## Limits",
+        "",
+        "- kind is not a managed cloud cluster: no cloud metadata service and no cloud IAM, so those attack "
+        "paths are not covered.",
+        "- The audit log is on in both states. It records the attempts; it does not block anything.",
+        "- The attacks are scripted simulations of real techniques, run only against this local cluster. "
+        "BLOCKED means these eight paths were refused, not that the cluster is secure.",
+        "- In `shop`, Pod Security refuses attacks 02 and 07 before Kyverno sees them. That Kyverno refuses "
+        "them on its own is shown by `tests/admission-check.sh`, not by this report.",
+        "",
+        "## Reproduce",
+        "",
+        "`make up`, then `make report`. Versions are pinned in `versions.env`: " + ", ".join(
+            "%s %s" % (label, versions.get(key, "?")) for label, key in (
+                ("Kubernetes node", "KIND_NODE_IMAGE"), ("Cilium", "CILIUM_VERSION"),
+                ("Kyverno", "KYVERNO_VERSION"), ("kubescape", "KUBESCAPE_VERSION"))) + ".",
+        "",
+    ]
+    return "\n".join(out), problems
+
+
+def read_versions():
+    pairs = (line.split("=", 1) for line in (ROOT / "versions.env").read_text(encoding="utf-8").splitlines()
+             if "=" in line and not line.startswith("#"))
+    return {key: value for key, value in pairs}
+
+
+def build():
+    paths = {state: (RESULTS / (state + ".json"), RESULTS / ("scan-%s.json" % state),
+                     RESULTS / ("reachability-%s.txt" % state)) for state in STATES}
+    missing = [str(p.relative_to(ROOT)) for group in paths.values() for p in group if not p.is_file()]
+    if missing:
+        print("FAIL: cannot build the report, missing: %s. Run `make report`." % ", ".join(missing), file=sys.stderr)
+        return 1
+    text, problems = render(
+        load_json(EXPECTED),
+        {s: load_json(paths[s][0]) for s in STATES},
+        {s: load_json(paths[s][1]) for s in STATES},
+        {s: paths[s][2].read_text(encoding="utf-8") for s in STATES},
+        read_versions(),
+    )
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    with open(REPORT, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    for p in problems:
+        print("FAIL: " + p, file=sys.stderr)
+    if problems:
+        print("FAIL: docs/report.md written, but the results violate the contract", file=sys.stderr)
+        return 1
+    print("PASS: docs/report.md written, every attack matches tests/expected.json")
+    return 0
+
+
+def check(files):
+    expected = load_json(EXPECTED)
+    failed = False
+    for path in files:
+        run = load_json(path)
+        problems = check_run(run, expected)
+        for p in problems:
+            print("FAIL: " + p, file=sys.stderr)
+        if problems:
+            failed = True
+        else:
+            verdicts = [r["result"] for r in run["attacks"]]
+            print("PASS: %s: %d ALLOWED, %d BLOCKED, each as tests/expected.json says (%s)"
+                  % (run["state"], verdicts.count("ALLOWED"), verdicts.count("BLOCKED"), path))
+    return 1 if failed else 0
+
+
+def main(argv):
+    if not argv:
+        return build()
+    if argv == ["ids"]:
+        print("\n".join(a["id"] for a in load_json(EXPECTED)["attacks"]))
+        return 0
+    if argv[0] == "check" and len(argv) > 1:
+        return check(argv[1:])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

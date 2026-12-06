@@ -1,0 +1,76 @@
+{
+  "attacks": [
+    {
+      "id": "01",
+      "name": "token-secret-read",
+      "title": "Read a Secret with the pod's ServiceAccount token",
+      "baseline": {"result": "ALLOWED", "audit_code": 200},
+      "hardened": {"result": "BLOCKED", "audit_code": 403},
+      "stopped_by": "RBAC (K2): the backend ServiceAccount has no permission on Secrets",
+      "evidence_pattern": "User \"system:serviceaccount:shop:backend\" cannot get resource \"secrets\""
+    },
+    {
+      "id": "02",
+      "name": "privileged-hostpath",
+      "title": "Privileged pod that mounts the node filesystem",
+      "baseline": {"result": "ALLOWED", "audit_code": 201},
+      "hardened": {"result": "BLOCKED", "audit_code": 403},
+      "stopped_by": "Pod Security restricted (K3), with Kyverno (K5) as the second line",
+      "evidence_pattern": "violates PodSecurity \"restricted:[^\"]*\""
+    },
+    {
+      "id": "03",
+      "name": "rbac-escalation",
+      "title": "Low-privilege account binds itself to cluster-admin",
+      "baseline": {"result": "ALLOWED", "audit_code": 201},
+      "hardened": {"result": "BLOCKED", "audit_code": 403},
+      "stopped_by": "RBAC (K2): dev-user may not create bindings",
+      "evidence_pattern": "User \"system:serviceaccount:shop:dev-user\" cannot create resource \"clusterrolebindings\""
+    },
+    {
+      "id": "04",
+      "name": "lateral-movement",
+      "title": "Frontend connects straight to the database",
+      "baseline": {"result": "ALLOWED", "audit_code": 101},
+      "hardened": {"result": "BLOCKED", "audit_code": 101},
+      "stopped_by": "NetworkPolicy enforced by Cilium (K4): default-deny, the database accepts the backend only",
+      "evidence_pattern": "shop/database-[a-z0-9-]+:5432 \\(ID:[0-9]+\\) Policy denied DROPPED"
+    },
+    {
+      "id": "05",
+      "name": "egress-exfiltration",
+      "title": "Backend sends data to a server outside the cluster",
+      "baseline": {"result": "ALLOWED", "audit_code": 101},
+      "hardened": {"result": "BLOCKED", "audit_code": 101},
+      "stopped_by": "NetworkPolicy enforced by Cilium (K4): default-deny egress",
+      "evidence_pattern": ":9000 \\(world\\) Policy denied DROPPED"
+    },
+    {
+      "id": "06",
+      "name": "untrusted-image",
+      "title": "Run a \"latest\" image from an unapproved registry",
+      "baseline": {"result": "ALLOWED", "audit_code": 201},
+      "hardened": {"result": "BLOCKED", "audit_code": 400},
+      "stopped_by": "Kyverno (K5): disallow-latest-tag and restrict-image-registries",
+      "evidence_pattern": "admission webhook \"[^\"]*kyverno[^\"]*\" denied the request: Policy (disallow-latest-tag|restrict-image-registries) failed"
+    },
+    {
+      "id": "07",
+      "name": "root-writable-nolimits",
+      "title": "Root container, writable filesystem, no limits",
+      "baseline": {"result": "ALLOWED", "audit_code": 201},
+      "hardened": {"result": "BLOCKED", "audit_code": 403},
+      "stopped_by": "Pod Security restricted (K3), with Kyverno (K5) as the second line",
+      "evidence_pattern": "violates PodSecurity \"restricted:[^\"]*\""
+    },
+    {
+      "id": "08",
+      "name": "exec-into-pod",
+      "title": "Low-privilege account opens a shell in another pod",
+      "baseline": {"result": "ALLOWED", "audit_code": 101},
+      "hardened": {"result": "BLOCKED", "audit_code": 403},
+      "stopped_by": "RBAC (K2): dev-user has no pods/exec permission",
+      "evidence_pattern": "User \"system:serviceaccount:shop:dev-user\" cannot create resource \"pods/exec\""
+    }
+  ]
+}

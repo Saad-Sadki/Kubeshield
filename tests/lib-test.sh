@@ -6,6 +6,7 @@ set -euo pipefail
 # shellcheck source=../attacks/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../attacks/lib.sh"
 
+unset RUN_LOG   # the fake results below must never land in a real run's records
 failures=0
 IDENT="system:serviceaccount:shop:dev-user"
 FORBIDDEN="$(forbidden_regex "${IDENT}")"

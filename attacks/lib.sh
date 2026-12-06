@@ -20,6 +20,7 @@ EVIDENCE=""
 ATTACK_ID=""
 ATTACK_NAME=""
 ATTACK_STATE=""
+ATTACK_STARTED=""   # when the attack began; with the finish time it bounds the audit log search
 ATTACK_RECORDED=0
 ATTACK_CLEANUP=""   # name of a function the attack script defines; run on every exit
 ERR_LINE=""
@@ -92,19 +93,25 @@ policy_drop() {
     | grep -m1 -F 'Policy denied DROPPED' || true
 }
 
-# Append one JSON line to results/<state>.jsonl. The JSON is built by python so that quotes and
-# newlines in the evidence cannot produce invalid JSON.
+# Append one JSON line to results/<state>.jsonl (the history of every run), and also to RUN_LOG when
+# attacks/run-all.sh set it (the records of this run only). The JSON is built by python so that quotes
+# and newlines in the evidence cannot produce invalid JSON.
 record_result() {
+  local line
   mkdir -p "${RESULTS_DIR}"
-  python3 -I -c '
+  line="$(python3 -I -c '
 import json, sys, datetime
-attack, name, state, result, evidence = sys.argv[1:6]
+attack, name, state, result, evidence, started = sys.argv[1:7]
 print(json.dumps({
     "attack": attack, "name": name, "state": state, "result": result, "evidence": evidence,
+    "started": started,
     "time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
 }))
-' "${ATTACK_ID}" "${ATTACK_NAME}" "${ATTACK_STATE}" "${VERDICT}" "${EVIDENCE}" \
-    >>"${RESULTS_DIR}/${ATTACK_STATE}.jsonl"
+' "${ATTACK_ID}" "${ATTACK_NAME}" "${ATTACK_STATE}" "${VERDICT}" "${EVIDENCE}" "${ATTACK_STARTED}")"
+  printf '%s\n' "${line}" >>"${RESULTS_DIR}/${ATTACK_STATE}.jsonl"
+  if [[ -n "${RUN_LOG:-}" ]]; then
+    printf '%s\n' "${line}" >>"${RUN_LOG}"
+  fi
 }
 
 # finish: record the verdict, print it, and exit. stdout gets exactly one line; details go to stderr.
@@ -141,6 +148,7 @@ on_exit() {
 attack_init() {
   ATTACK_ID="$1"
   ATTACK_NAME="$2"
+  ATTACK_STARTED="$(now_utc)"
   set -o errtrace
   trap 'ERR_LINE=${LINENO}' ERR
   trap 'on_exit $?' EXIT
