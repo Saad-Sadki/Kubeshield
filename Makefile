@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help up down baseline harden rbac-audit scan drops drift attack report test lint
+.PHONY: help up down baseline harden rbac-audit scan drops drift admission-audit attack report test lint
 
 help: ## List targets
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -29,6 +29,9 @@ drops: ## Save the flows Hubble saw dropped by policy in shop (docs/network/hubb
 
 drift: ## (hardened) Remove each network policy in turn; the reachability test must fail, then pass again
 	@bash tests/network-drift.sh
+
+admission-audit: ## (baseline) Run the Kyverno policies report-only; save what they would reject (docs/admission/)
+	@bash scripts/admission-audit.sh
 
 attack: ## (Phase 2+) Run the attack suite for the current state
 	@echo "Not implemented yet: Phase 2"; exit 1

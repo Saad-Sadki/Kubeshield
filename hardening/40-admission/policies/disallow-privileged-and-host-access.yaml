@@ -1,0 +1,49 @@
+# No privileged containers, no sharing of the node's namespaces, no mounting of the node's filesystem.
+# Each of the three is a separate validation, so the denial message says exactly which one failed.
+# Why: privileged turns off every container boundary (all capabilities, all devices, no seccomp); hostPID,
+# hostIPC and hostNetwork share the node's processes, IPC and network stack; a hostPath volume hands the node's
+# files to the pod. Any one of them is a path from the container to the node. Stops attack 02 (second line
+# behind Pod Security "restricted").
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-privileged-and-host-access
+  annotations:
+    kubeshield.io/stops-attacks: "02"
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage, kyverno]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers
+          + object.spec.?initContainers.orValue([])
+          + object.spec.?ephemeralContainers.orValue([])
+    - name: privileged
+      expression: variables.containers.filter(c, c.?securityContext.?privileged.orValue(false)).map(c, c.name)
+    - name: hostNamespaces
+      expression: >-
+        ['hostPID', 'hostIPC', 'hostNetwork'].filter(f,
+          (f == 'hostPID' && object.spec.?hostPID.orValue(false))
+          || (f == 'hostIPC' && object.spec.?hostIPC.orValue(false))
+          || (f == 'hostNetwork' && object.spec.?hostNetwork.orValue(false)))
+    - name: hostPaths
+      expression: object.spec.?volumes.orValue([]).filter(v, has(v.hostPath)).map(v, v.name + '=' + v.hostPath.path)
+  validations:
+    - expression: size(variables.privileged) == 0
+      messageExpression: "'privileged containers: ' + variables.privileged.join(', ')"
+    - expression: size(variables.hostNamespaces) == 0
+      messageExpression: "'pod shares the node namespaces: ' + variables.hostNamespaces.join(', ')"
+    - expression: size(variables.hostPaths) == 0
+      messageExpression: "'hostPath volumes (node filesystem): ' + variables.hostPaths.join(', ')"

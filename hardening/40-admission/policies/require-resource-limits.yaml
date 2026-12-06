@@ -1,0 +1,38 @@
+# Every container (and init container) must declare a CPU and a memory limit.
+# Why: without limits one pod can take the whole node's CPU and memory (a cryptominer, a fork bomb, a leak),
+# starving every other workload on it. Pod Security does not look at resources at all, so this is the only
+# admission control for it. Stops attack 07's "no limits" condition, and refuses attack 02's pod as well.
+# Ephemeral containers (kubectl debug) are left out on purpose: the API forbids resources on them.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-resource-limits
+  annotations:
+    kubeshield.io/stops-attacks: "07, 02"
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage, kyverno]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([])
+    # `c.?resources.?limits.orValue({})` is the limits map, or an empty map when resources or limits is absent.
+    - name: unlimited
+      expression: >-
+        variables.containers.filter(c,
+          !('cpu' in c.?resources.?limits.orValue({})) || !('memory' in c.?resources.?limits.orValue({})))
+        .map(c, c.name)
+  validations:
+    - expression: size(variables.unlimited) == 0
+      messageExpression: >-
+        'containers without both a cpu and a memory limit: ' + variables.unlimited.join(', ')

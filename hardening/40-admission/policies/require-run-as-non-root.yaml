@@ -1,0 +1,49 @@
+# Every container must promise to run as non-root (runAsNonRoot: true, on the container or inherited from the
+# pod) and nothing may ask for uid 0 explicitly. Same rule as Pod Security "restricted", on purpose: Pod Security
+# only applies where a namespace carries its label, this policy applies to every non-system namespace.
+# Why: root in a container is root on the node's kernel; one escape bug away from the host. Stops attack 07's
+# "root" condition, and refuses attack 02's pod as well.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-run-as-non-root
+  annotations:
+    kubeshield.io/stops-attacks: "07, 02"
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage, kyverno]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers
+          + object.spec.?initContainers.orValue([])
+          + object.spec.?ephemeralContainers.orValue([])
+    # A container setting overrides the pod setting; neither set means "may run as root".
+    - name: podNonRoot
+      expression: object.spec.?securityContext.?runAsNonRoot.orValue(false)
+    - name: mayBeRoot
+      expression: >-
+        variables.containers.filter(c, !c.?securityContext.?runAsNonRoot.orValue(variables.podNonRoot))
+        .map(c, c.name)
+    # runAsNonRoot is checked by the kubelet against the image, but an explicit runAsUser: 0 contradicts it.
+    - name: uidZero
+      expression: >-
+        (object.spec.?securityContext.?runAsUser.orValue(-1) == 0 ? ['(pod securityContext)'] : [])
+        + variables.containers.filter(c, c.?securityContext.?runAsUser.orValue(-1) == 0).map(c, c.name)
+  validations:
+    - expression: size(variables.mayBeRoot) == 0
+      messageExpression: >-
+        'containers without runAsNonRoot: true (container or pod level): ' + variables.mayBeRoot.join(', ')
+    - expression: size(variables.uidZero) == 0
+      messageExpression: "'runAsUser: 0 (root) requested by: ' + variables.uidZero.join(', ')"

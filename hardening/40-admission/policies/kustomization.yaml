@@ -1,0 +1,15 @@
+# The Kyverno policies of the hardened state. Applied through ../kustomization.yaml (make harden), or switched
+# to report-only by ../audit-mode (make admission-audit). `kyverno test` (../tests) reads these files directly.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  # make baseline removes every object with this label; includeSelectors: false keeps it out of any selector.
+  - pairs: {kubeshield.io/hardening: "true"}
+    includeSelectors: false
+resources:
+  - disallow-latest-tag.yaml
+  - restrict-image-registries.yaml
+  - require-resource-limits.yaml
+  - require-run-as-non-root.yaml
+  - disallow-privileged-and-host-access.yaml
+  - require-read-only-root-filesystem.yaml

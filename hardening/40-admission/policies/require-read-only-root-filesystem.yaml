@@ -1,0 +1,36 @@
+# Every container (and init container) must mount its root filesystem read-only; whatever needs to be written
+# goes to an explicit volume (the hardened app uses emptyDir volumes for exactly that).
+# Why: a writable image lets an attacker drop tools and binaries, or change the application's own files, and
+# keep them for the life of the container. Pod Security does not check this. Stops attack 07's "writable
+# filesystem" condition, and refuses attack 02's pod as well.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-read-only-root-filesystem
+  annotations:
+    kubeshield.io/stops-attacks: "07, 02"
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage, kyverno]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([])
+    - name: writable
+      expression: >-
+        variables.containers.filter(c, !c.?securityContext.?readOnlyRootFilesystem.orValue(false)).map(c, c.name)
+  validations:
+    - expression: size(variables.writable) == 0
+      messageExpression: >-
+        'containers with a writable root filesystem (set readOnlyRootFilesystem: true): '
+        + variables.writable.join(', ')

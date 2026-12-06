@@ -1,0 +1,44 @@
+# Every container image must name a version: a tag other than "latest", or a digest. An image with no tag at
+# all IS "latest" (the runtime adds it), and Kyverno's image() parser reports it that way, so both are caught.
+# Why: "latest" is mutable. What runs is whatever the registry serves at pull time, different on each node and
+# each restart, and impossible to audit afterwards. Stops attack 06 (with restrict-image-registries).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    kubeshield.io/stops-attacks: "06"
+spec:
+  validationActions: [Deny]
+  # If Kyverno cannot evaluate the policy (webhook down, CEL error), refuse the request: fail closed.
+  failurePolicy: Fail
+  matchConstraints:
+    # Same exclusions as the webhooks (kyverno-values.yaml), so `kyverno test` and the cluster agree.
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage, kyverno]
+    # Written for Pods; Kyverno also generates the same check for Deployments, ReplicaSets, Jobs, ... (autogen),
+    # so a bad Deployment is refused at `kubectl apply`, not later when its ReplicaSet tries to create pods.
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    # Every image the pod can run. initContainers and ephemeralContainers are optional fields: `.?x.orValue([])`
+    # reads them when present and an empty list otherwise.
+    - name: images
+      expression: >-
+        (object.spec.containers
+          + object.spec.?initContainers.orValue([])
+          + object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+    # A digest (@sha256:...) pins the exact content, so it is accepted whatever the tag says.
+    - name: mutable
+      expression: variables.images.filter(i, image(i).tag() == 'latest' && image(i).digest() == '')
+  validations:
+    - expression: size(variables.mutable) == 0
+      messageExpression: >-
+        'images without a pinned version (tag latest or no tag): ' + variables.mutable.join(', ')
+        + '; use a version tag or a digest'

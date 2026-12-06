@@ -1,0 +1,17 @@
+# The same validating policies as ../policies, switched to report-only: a violation is written to a PolicyReport
+# and the request goes through. Used by scripts/admission-audit.sh (make admission-audit) on the BASELINE state,
+# to see what the policies would reject before anyone turns them on. Never part of the hardened state, which is
+# why this folder sits inside 40-admission and has no number of its own (harden.sh only applies NN-* layers).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs: {kubeshield.io/admission-mode: audit}
+    includeSelectors: false
+resources:
+  - ../policies
+patches:
+  - target: {group: policies.kyverno.io, kind: ValidatingPolicy}
+    patch: |-
+      - op: replace
+        path: /spec/validationActions
+        value: [Audit]

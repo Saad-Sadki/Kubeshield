@@ -1,0 +1,45 @@
+# Images may only come from approved sources. Approved here: Docker Official Images (docker.io/library/...),
+# which is where the shop app's three images and the test fixtures come from. Anything else (another registry,
+# or a personal Docker Hub account such as docker.io/someone/...) is refused.
+# Why: whoever controls a registry controls what code runs in the cluster. Stops attack 06 (with
+# disallow-latest-tag). One exception exists, in ../exceptions (decision 008).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-image-registries
+  annotations:
+    kubeshield.io/stops-attacks: "06"
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, local-path-storage, kyverno]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    # Prefixes of <registry>/<repository>. Careful: Kyverno's image() names Docker Hub "index.docker.io", not
+    # "docker.io", and expands "nginx" to "library/nginx". A first draft with "docker.io/library/" refused the
+    # app's own nginx image; `kyverno test` caught it (that is what the good test resources are for).
+    - name: approved
+      expression: "['index.docker.io/library/']"
+    - name: images
+      expression: >-
+        (object.spec.containers
+          + object.spec.?initContainers.orValue([])
+          + object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+    - name: unapproved
+      expression: >-
+        variables.images.filter(i,
+          !variables.approved.exists(p, (image(i).registry() + '/' + image(i).repository()).startsWith(p)))
+  validations:
+    - expression: size(variables.unapproved) == 0
+      messageExpression: >-
+        'images from unapproved registries: ' + variables.unapproved.join(', ')
+        + ' (approved: ' + variables.approved.join(', ') + ')'
