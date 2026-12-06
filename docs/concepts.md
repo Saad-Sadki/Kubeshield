@@ -212,3 +212,32 @@ purpose, decision 003) and "Prevent containers from allowing command execution".
 ### Check question Phase 4: why does NetworkPolicy do nothing without an enforcing network plugin, and why must DNS be allowed explicitly under default-deny egress?
 
 (Owner to answer in their own words, then record it here.)
+
+## Phase 5
+
+### What admission control does, in six ideas (draft by Claude Code, owner to check and rewrite)
+
+- **Admission is the last gate before etcd.** A request is authenticated (who are you), authorized by RBAC (may
+  you do this verb on this resource), then admitted: mutating admission may change the object, the schema is
+  validated, validating admission may refuse it. Only then is it stored. RBAC answers "may dev-user create pods?";
+  admission answers "may *this* pod, with *this* image and *these* settings, exist?".
+- **Kyverno is a webhook in that stage.** The API server calls it over HTTPS for the requests its webhook
+  configuration matches; Kyverno evaluates its policies and answers allow or deny. A policy is a list of CEL
+  expressions that must be true (`ValidatingPolicy`) or a patch to apply (`MutatingPolicy`).
+- **Audit before enforce.** `validationActions: [Audit]` records a failure in a PolicyReport and lets the request
+  through. Run on the baseline (`make admission-audit`) it showed 24 failures: every app Deployment and pod uses
+  `latest`, runs as root, writes its root filesystem and has no limits. `[Deny]` refuses them.
+- **Two validating layers, in a fixed order.** Pod Security is a built-in plugin that runs before the webhook
+  plugin; the first refusal wins. In `shop` it refuses attacks 02 and 07 before Kyverno sees them; attack 06 is
+  compliant for Pod Security and only Kyverno refuses it. In a namespace without the Pod Security label
+  (`sandbox`) Kyverno alone refuses 02 and 07: that is why both layers exist.
+- **Mutation runs first, and only at creation.** The owner label is added by mutating admission, before any
+  validation, so validators judge the final object. Pods that existed before the policy keep no label (`stray`).
+- **A policy that matches nothing looks like a pass.** Three times in this phase something passed for the wrong
+  reason: `image()` calls Docker Hub `index.docker.io` (a `docker.io` rule refused the app's own image);
+  `kyverno test` counts `Excluded` as a pass; `kyverno apply` loaded zero policies from kustomize output and
+  reported "0 fail". Hence tests that demand failures as well as passes, and exact policy names in each denial.
+
+### Check question Phase 5: where does admission run relative to authentication and RBAC, and why does that order matter?
+
+(Owner to answer in their own words, then record it here.)
