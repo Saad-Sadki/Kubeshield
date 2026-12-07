@@ -1,5 +1,7 @@
-# Continuous integration (Phase 7). The "fast" job needs no cluster: it checks that the files are well formed and
-# that the admission policies behave on sample resources. It does NOT prove that a cluster blocks anything.
+# Continuous integration (Phase 7).
+#   fast     no cluster: the files are well formed and the admission policies and proof logic behave on samples.
+#            It does NOT prove that a cluster blocks anything.
+#   cluster  a real three-node cluster: the whole before and after cycle, held to tests/expected.json.
 name: ci
 
 on:
@@ -10,6 +12,12 @@ on:
 # every permission not named into "none", for all jobs of this file.
 permissions:
   contents: read
+
+# "bash" here means "bash -eo pipefail". The default shell has no pipefail, so "make up | tee log" would succeed
+# even when make up failed, and the job would be green for a broken cluster.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   fast:
@@ -37,3 +45,57 @@ jobs:
 
       - name: kyverno test
         run: bash tests/kyverno-check.sh
+
+      - name: verdict and report logic
+        run: |
+          bash tests/lib-test.sh
+          python3 -I tests/report-test.py
+
+  cluster:
+    needs: fast   # no point building a cluster for a change that does not even lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The repository holds the last report made by hand. Remove it, so that the artifact below can only be
+      # the report of this run.
+      - name: Remove the committed report
+        run: rm -f docs/report.md
+
+      - name: Install the pinned tools
+        run: |
+          bash scripts/install-ci-tools.sh "$RUNNER_TEMP/bin" cluster
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: make up (kind, Cilium, Kyverno)
+        run: make up 2>&1 | tee "$RUNNER_TEMP/up.log"
+
+      - name: make report (baseline, attack, harden, attack, report)
+        run: make report 2>&1 | tee "$RUNNER_TEMP/report.log"
+
+      # Checks the results just produced against tests/expected.json, then the live cluster: RBAC, the
+      # reachability matrix, admission, and the eight attacks once more.
+      - name: make test (hardened cluster)
+        run: make test 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}   # also after a contract failure, when the report says what failed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kubeshield-report
+          path: docs/report.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      # The runner is destroyed after the job, so write down what the cluster looked like while it still exists.
+      # The "::error::" lines show the failure messages on the run's summary page.
+      - name: Show the cluster after a failure
+        if: failure()
+        run: |
+          kubectl get nodes,pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
+          grep -hE '^(FAIL|ABORT|ERROR|Error|make: )' "$RUNNER_TEMP"/*.log | head -n 9 | sed 's/^/::error::/' || true

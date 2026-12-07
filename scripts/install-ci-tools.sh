@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Download the tools of the CI fast job into BIN_DIR, at the versions and checksums of versions.env (linux amd64).
+# Download the tools of the CI jobs into BIN_DIR, at the versions and checksums of versions.env (linux amd64).
+#   install-ci-tools.sh BIN_DIR           the static checks (fast job)
+#   install-ci-tools.sh BIN_DIR cluster   the same, plus kind, helm and kubescape (cluster job)
 # It talks to no cluster, so it has no context guard. Safe to run again: it overwrites what it installed.
 set -euo pipefail
 
@@ -7,7 +9,12 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 require_tools curl sha256sum tar python3
 
-bin="${1:?usage: install-ci-tools.sh BIN_DIR}"
+bin="${1:?usage: install-ci-tools.sh BIN_DIR [cluster]}"
+set_name="${2:-static}"
+case "${set_name}" in
+  static | cluster) ;;
+  *) echo "usage: install-ci-tools.sh BIN_DIR [cluster]" >&2; exit 2 ;;
+esac
 mkdir -p "${bin}"
 bin="$(cd "${bin}" && pwd)"
 tmp="$(mktemp -d)"
@@ -42,6 +49,24 @@ python3 -m venv "${bin}/yamllint-venv"
 "${bin}/yamllint-venv/bin/pip" install --quiet --disable-pip-version-check \
   "yamllint==${YAMLLINT_VERSION}" "pathspec==${PATHSPEC_VERSION}" "PyYAML==${PYYAML_VERSION}"
 ln -sf "${bin}/yamllint-venv/bin/yamllint" "${bin}/yamllint"
+
+if [[ "${set_name}" == cluster ]]; then
+  fetch "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64" kind "${KIND_SHA256}"
+  install -m 0755 "${tmp}/kind" "${bin}/kind"
+
+  fetch "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" helm.tar.gz "${HELM_SHA256}"
+  tar -xzf "${tmp}/helm.tar.gz" -C "${tmp}" linux-amd64/helm
+  install -m 0755 "${tmp}/linux-amd64/helm" "${bin}/helm"
+
+  kubescape_asset="kubescape_${KUBESCAPE_VERSION#v}_linux_amd64"
+  fetch "https://github.com/kubescape/kubescape/releases/download/${KUBESCAPE_VERSION}/${kubescape_asset}" \
+    kubescape "${KUBESCAPE_SHA256}"
+  install -m 0755 "${tmp}/kubescape" "${bin}/kubescape"
+
+  "${bin}/kind" version
+  echo "helm $("${bin}/helm" version --short)"
+  "${bin}/kubescape" version | grep 'current version'
+fi
 
 # Print what was installed, so the CI log shows which versions actually ran.
 "${bin}/kubectl" version --client
