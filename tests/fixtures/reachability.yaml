@@ -5,6 +5,10 @@
 #                  unreachable, so this pod is what makes the test notice a missing default-deny policy.
 # Both are written to pass Pod Security "restricted", so they run in either state, and both serve HTTP on
 # 8080 with the pinned python image (IMAGE_PROBE in versions.env), which also brings busybox nc and nslookup.
+# readinessProbe: "Ready" must mean "listening". Without it a new pod is Ready as soon as its process starts, and
+# the matrix reads "nothing is listening yet" as "closed by policy": with default-deny removed, the hardened test
+# PASSED against a brand new stray pod (found by CI in Phase 7). The probe comes from the pod's own node, which
+# Cilium lets through whatever the policies say.
 # The two Pod specs are identical on purpose (a YAML anchor cannot cross the --- between documents).
 apiVersion: v1
 kind: Namespace
@@ -33,6 +37,9 @@ spec:
       command: ["python", "-m", "http.server", "8080"]
       ports:
         - containerPort: 8080
+      readinessProbe:
+        tcpSocket: {port: 8080}
+        periodSeconds: 1
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
@@ -60,6 +67,9 @@ spec:
       command: ["python", "-m", "http.server", "8080"]
       ports:
         - containerPort: 8080
+      readinessProbe:
+        tcpSocket: {port: 8080}
+        periodSeconds: 1
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
