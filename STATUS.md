@@ -3,7 +3,7 @@
 Last updated: 2026-12-07 (session 9)
 
 ## Current phase
-Phase 7: Continuous integration. State: in progress (both jobs green on `main`; the failing pull request, badge and check question remain)
+Phase 7: Continuous integration. State: in progress (acceptance test passed; a flaw in the reachability test, the badge and the check question remain)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
@@ -17,14 +17,15 @@ Phase 7: Continuous integration. State: in progress (both jobs green on `main`; 
 ## This session
 - Repo published at `github.com/Saad-Sadki/Kubeshield` (public, branch `main`), after a scan of the whole history found no secrets
 - `.github/workflows/ci.yml`: `fast` job (shellcheck, yamllint, kubeconform with an exact skip list, Kyverno tests, offline logic tests) and `cluster` job (`make up`, `make report`, `make test`, report uploaded as artifact); `contents: read`; actions pinned by commit, tools by checksum
-- **Acceptance test, first half passed:** GitHub run #3 on `main`, both jobs green (https://github.com/Saad-Sadki/Kubeshield/actions/runs/47883864766), cluster job under 5 minutes. **Second half not run yet:** a pull request that deletes a network policy must fail
-- Fast job checks seen failing on a scratch copy; the cluster job has not been seen failing on GitHub
+- **Acceptance test passed:** run #3 on `main` green, both jobs (https://github.com/Saad-Sadki/Kubeshield/actions/runs/47883864766); PR #1, which deletes `default-deny`, failed with `fast` green and `cluster` red, `FAIL: hardened: client -> stray is open, expected closed` (run #6, https://github.com/Saad-Sadki/Kubeshield/actions/runs/47891715836). PR #1 is not to be merged
+- Fast job checks seen failing on a scratch copy
 
 ## Decisions
 - CI downloads checksummed releases itself and runs the same `make` targets as a developer (`docs/decisions/010-ci-fast-job.md`)
 - The cluster job runs on pull requests as well as on `main`: it is fast enough, and only it can catch a deleted network policy
 
 ## Problems and open questions
+- **Open, important:** `tests/reachability.sh` can pass falsely. The `stray` pod has no readiness probe, so a brand new one is `Ready` before it listens, and "no answer" counts as `closed`. With `default-deny` removed: `PASS` 3 of 3 with a new pod, `FAIL` 3 of 3 on the same pod run again. So `make report` passed on PR #1 (its uploaded report shows the cell as closed) and only the later `make test` caught it. Proposed fix: a readiness probe on the test pods, not yet applied
 - `docs/concepts.md` is now local only (gitignored, owner's choice); earlier commits still contain it. `PROJECT.md` Phase 8 and the definition of done expect it in the published repo, so decide before publishing
 - Fixed, present since Phase 5: `make baseline` and `make harden` failed on a fresh cluster (`FAIL: after 2 minutes Kyverno admission is not open: wanted unlabelled|unlabelled, got other|other`). The admission probe used namespace `shop` before it existed; it now uses `default`. The old cluster hid it
 - Fixed: `tests/audit-check.sh` would fail on a cluster whose audit log had not rotated yet (`cat audit-*.log` exits 1, `pipefail`)
@@ -44,4 +45,4 @@ Phase 7: Continuous integration. State: in progress (both jobs green on `main`; 
 - Still open, not marked answered: check questions of Phase 2, 3, 4, 5 and 6
 
 ## Next
-- Phase 7: a pull request that deletes one plain NetworkPolicy (file and its `kustomization.yaml` line); expected `fast` green, `cluster` red; close without merging. Then the CI badge (minimal README) and the check question
+- Fix the reachability false pass (show it failing with a new pod first), update PR #1's branch to see `make report` itself fail, then close the PR. Then the CI badge (minimal README) and the Phase 7 check question
