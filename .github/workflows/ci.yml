@@ -92,10 +92,11 @@ jobs:
           retention-days: 30
 
       # The runner is destroyed after the job, so write down what the cluster looked like while it still exists.
-      # The "::error::" lines show the failure messages on the run's summary page.
+      # The "::error::" lines show the failure messages on the run's summary page. "FAIL:" is searched anywhere in a
+      # line, not only at its start: a message on stderr can land in the middle of a table still being printed.
       - name: Show the cluster after a failure
         if: failure()
         run: |
           kubectl get nodes,pods -A -o wide || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
-          grep -hE '^(FAIL|ABORT|ERROR|Error|make: )' "$RUNNER_TEMP"/*.log | head -n 9 | sed 's/^/::error::/' || true
+          grep -ohE '(FAIL|ABORT): .*|^(ERROR|Error|error|make): .*' "$RUNNER_TEMP"/*.log | head -n 9 | sed 's/^/::error::/' || true
