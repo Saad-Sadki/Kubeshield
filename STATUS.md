@@ -3,7 +3,7 @@
 Last updated: 2026-12-07 (session 9)
 
 ## Current phase
-Phase 7: Continuous integration. State: in progress (fast job green; cluster job not written)
+Phase 7: Continuous integration. State: in progress (both jobs green on `main`; the failing pull request, badge and check question remain)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
@@ -16,13 +16,13 @@ Phase 7: Continuous integration. State: in progress (fast job green; cluster job
 
 ## This session
 - Repo published at `github.com/Saad-Sadki/Kubeshield` (public, branch `main`), after a scan of the whole history found no secrets
-- Fast job in `.github/workflows/ci.yml`: shellcheck, yamllint, kubeconform on every kustomization, Kyverno tests; `contents: read`; tools pinned with checksums in `versions.env`
-- `make lint` now runs the same three static checks as CI, including kubeconform with an exact skip list (21 custom resources)
-- **Result:** GitHub run #1 green (https://github.com/Saad-Sadki/Kubeshield/actions/runs/47871419987); `make test` green, cluster hardened. Phase 7 acceptance test not yet run
-- Checked that it fails when it should (on a scratch copy, not on GitHub): wrong schema address, vanished expected skip, misspelled field, empty layer, unquoted variable, duplicate YAML key, weakened Kyverno rule
+- `.github/workflows/ci.yml`: `fast` job (shellcheck, yamllint, kubeconform with an exact skip list, Kyverno tests, offline logic tests) and `cluster` job (`make up`, `make report`, `make test`, report uploaded as artifact); `contents: read`; actions pinned by commit, tools by checksum
+- **Acceptance test, first half passed:** GitHub run #3 on `main`, both jobs green (https://github.com/Saad-Sadki/Kubeshield/actions/runs/47883864766), cluster job under 5 minutes. **Second half not run yet:** a pull request that deletes a network policy must fail
+- Fast job checks seen failing on a scratch copy; the cluster job has not been seen failing on GitHub
 
 ## Decisions
 - CI downloads checksummed releases itself and runs the same `make` targets as a developer (`docs/decisions/010-ci-fast-job.md`)
+- The cluster job runs on pull requests as well as on `main`: it is fast enough, and only it can catch a deleted network policy
 
 ## Problems and open questions
 - `docs/concepts.md` is now local only (gitignored, owner's choice); earlier commits still contain it. `PROJECT.md` Phase 8 and the definition of done expect it in the published repo, so decide before publishing
@@ -31,16 +31,17 @@ Phase 7: Continuous integration. State: in progress (fast job green; cluster job
 - Fixed: the report first attached a 403 to attack 08's successful baseline exec. `kubectl exec` tries a WebSocket `get` (refused, `dev-user` holds only `create`) and falls back to a `create`; the last request is now kept
 - Added a database readiness probe as prevention: no failure was reproduced (it listens within a second here), but a slower machine could give attack 04 a spurious ERROR
 - Still open: after a Docker Desktop restart the control plane has stayed `Exited (127)` (not this session; `docker start kubeshield-control-plane` fixes it). Matters for the Phase 8 quick start
-- For the cluster job: the cycle needs internet (image pulls, quay.io for attack 06, the kubescape framework); CI must also install kind, helm and kubescape at pinned versions
+- The cluster job depends on the internet (image pulls, quay.io for attack 06, the kubescape framework, which is not pinned) and the baseline uses `latest` images, so it can break without any change in the repo
+- A push to a branch with an open pull request runs both jobs twice (`push` and `pull_request`); limiting `push` to `main` would avoid it
 - The fast job does not notice a Kyverno policy switched from `Deny` to `Audit` (tried: passed); only the cluster checks do
 - One yamllint line-length *warning* in `hardening/10-rbac/backend-role.yaml` (shows as an annotation on each CI run)
 - Right after Docker Desktop starts, wait until every pod is Ready before `make test` (this session it failed on the Kyverno webhook while Cilium was still booting)
 - Before publishing (Phase 8): `docs/report.md` cites `results/evidence/` files that are not committed (the report says so)
 
 ## Concepts to review in the Claude Project
-- CI, workflow, job, step, runner; pinning by commit SHA and by checksum; the `contents: read` token; why a check must be able to fail (a skipped resource looks like a pass)
+- CI, workflow, job, step, runner, artifact; `needs`; pinning by commit SHA and by checksum; the `contents: read` token; `pipefail`; why a check must be able to fail
 - Check question Phase 7 (not yet asked, phase not finished): Why pin actions to commit SHAs and restrict the token permissions?
 - Still open, not marked answered: check questions of Phase 2, 3, 4, 5 and 6
 
 ## Next
-- Phase 7, step two, after the owner's go-ahead: the cluster job (kind, full cycle, `tests/expected.json`, report artifact). It must run on pull requests, or the acceptance test (a PR deleting a network policy fails) cannot pass
+- Phase 7: a pull request that deletes one plain NetworkPolicy (file and its `kustomization.yaml` line); expected `fast` green, `cluster` red; close without merging. Then the CI badge (minimal README) and the check question
