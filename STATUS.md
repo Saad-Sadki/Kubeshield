@@ -3,7 +3,7 @@
 Last updated: 2026-12-07 (session 9)
 
 ## Current phase
-Phase 7: Continuous integration. State: in progress (acceptance test passed; a flaw in the reachability test, the badge and the check question remain)
+Phase 7: Continuous integration. State: in progress (acceptance test passed; one unexplained run, the badge and the check question remain)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
@@ -25,7 +25,9 @@ Phase 7: Continuous integration. State: in progress (acceptance test passed; a f
 - The cluster job runs on pull requests as well as on `main`: it is fast enough, and only it can catch a deleted network policy
 
 ## Problems and open questions
-- **Open, important:** `tests/reachability.sh` can pass falsely. The `stray` pod has no readiness probe, so a brand new one is `Ready` before it listens, and "no answer" counts as `closed`. With `default-deny` removed: `PASS` 3 of 3 with a new pod, `FAIL` 3 of 3 on the same pod run again. So `make report` passed on PR #1 (its uploaded report shows the cell as closed) and only the later `make test` caught it. Proposed fix: a readiness probe on the test pods, not yet applied
+- Fixed: `tests/reachability.sh` could pass falsely, because a new `stray` pod was `Ready` before it listened. With a readiness probe on the test pods: `default-deny` removed and a new pod -> `FAIL` 3 of 3; policy present -> `PASS`. On PR #1, run #9 now fails inside `make report` with `client -> stray is open`; `main` run #8 green. An existing cluster needs the old `client` and `stray` pods deleted once
+- **Open:** PR #1 run #10 also failed inside `make report`, but without the `client -> stray` line, so its cause is not confirmed (needs the step log, readable only when signed in)
+- Possible same weakness, not reproduced: `frontend` and `backend` have no readiness probe, so right after a rollout a `closed` cell towards them could mean "not listening yet"
 - `docs/concepts.md` is now local only (gitignored, owner's choice); earlier commits still contain it. `PROJECT.md` Phase 8 and the definition of done expect it in the published repo, so decide before publishing
 - Fixed, present since Phase 5: `make baseline` and `make harden` failed on a fresh cluster (`FAIL: after 2 minutes Kyverno admission is not open: wanted unlabelled|unlabelled, got other|other`). The admission probe used namespace `shop` before it existed; it now uses `default`. The old cluster hid it
 - Fixed: `tests/audit-check.sh` would fail on a cluster whose audit log had not rotated yet (`cat audit-*.log` exits 1, `pipefail`)
@@ -45,4 +47,4 @@ Phase 7: Continuous integration. State: in progress (acceptance test passed; a f
 - Still open, not marked answered: check questions of Phase 2, 3, 4, 5 and 6
 
 ## Next
-- Fix the reachability false pass (show it failing with a new pod first), update PR #1's branch to see `make report` itself fail, then close the PR. Then the CI badge (minimal README) and the Phase 7 check question
+- Explain run #10 from its `make report` log, then close PR #1 without merging and delete its branch. Then the CI badge (minimal README) and the Phase 7 check question
