@@ -1,0 +1,39 @@
+# Continuous integration (Phase 7). The "fast" job needs no cluster: it checks that the files are well formed and
+# that the admission policies behave on sample resources. It does NOT prove that a cluster blocks anything.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+# The token GitHub creates for each run may read the code and nothing else. Naming one permission here turns
+# every permission not named into "none", for all jobs of this file.
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false   # do not leave the token in .git/config for later steps
+
+      - name: Install the pinned tools
+        run: |
+          bash scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: shellcheck
+        run: make shellcheck
+
+      - name: yamllint
+        run: make yamllint
+
+      - name: kubeconform
+        run: make kubeconform
+
+      - name: kyverno test
+        run: bash tests/kyverno-check.sh

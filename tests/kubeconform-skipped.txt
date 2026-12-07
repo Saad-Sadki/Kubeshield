@@ -1,0 +1,25 @@
+# The resources tests/kubeconform-check.sh expects kubeconform to SKIP: custom resources, for which it has no
+# schema. The check fails if the real list differs in either direction. Add a line only for a custom resource,
+# after checking it some other way (Kyverno policies: kyverno test).
+# Format: kustomization folder, apiVersion, kind, name.
+hardening/30-network cilium.io/v2 CiliumNetworkPolicy backend-apiserver
+hardening/40-admission policies.kyverno.io/v1 MutatingPolicy add-default-owner-label
+hardening/40-admission policies.kyverno.io/v1 PolicyException sandbox-netshoot-debug-image
+hardening/40-admission policies.kyverno.io/v1 ValidatingPolicy disallow-latest-tag
+hardening/40-admission policies.kyverno.io/v1 ValidatingPolicy disallow-privileged-and-host-access
+hardening/40-admission policies.kyverno.io/v1 ValidatingPolicy require-read-only-root-filesystem
+hardening/40-admission policies.kyverno.io/v1 ValidatingPolicy require-resource-limits
+hardening/40-admission policies.kyverno.io/v1 ValidatingPolicy require-run-as-non-root
+hardening/40-admission policies.kyverno.io/v1 ValidatingPolicy restrict-image-registries
+hardening/40-admission/audit-mode policies.kyverno.io/v1 ValidatingPolicy disallow-latest-tag
+hardening/40-admission/audit-mode policies.kyverno.io/v1 ValidatingPolicy disallow-privileged-and-host-access
+hardening/40-admission/audit-mode policies.kyverno.io/v1 ValidatingPolicy require-read-only-root-filesystem
+hardening/40-admission/audit-mode policies.kyverno.io/v1 ValidatingPolicy require-resource-limits
+hardening/40-admission/audit-mode policies.kyverno.io/v1 ValidatingPolicy require-run-as-non-root
+hardening/40-admission/audit-mode policies.kyverno.io/v1 ValidatingPolicy restrict-image-registries
+hardening/40-admission/policies policies.kyverno.io/v1 ValidatingPolicy disallow-latest-tag
+hardening/40-admission/policies policies.kyverno.io/v1 ValidatingPolicy disallow-privileged-and-host-access
+hardening/40-admission/policies policies.kyverno.io/v1 ValidatingPolicy require-read-only-root-filesystem
+hardening/40-admission/policies policies.kyverno.io/v1 ValidatingPolicy require-resource-limits
+hardening/40-admission/policies policies.kyverno.io/v1 ValidatingPolicy require-run-as-non-root
+hardening/40-admission/policies policies.kyverno.io/v1 ValidatingPolicy restrict-image-registries

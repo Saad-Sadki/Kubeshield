@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help up down baseline harden rbac-audit scan drops drift admission-audit attack report test lint
+.PHONY: help up down baseline harden rbac-audit scan drops drift admission-audit attack report test lint shellcheck yamllint kubeconform
 
 help: ## List targets
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -39,9 +39,16 @@ attack: ## Run the 8 attacks against the current state; writes results/<state>.j
 report: ## Full cycle (baseline, attack, scan, harden, attack, scan) and docs/report.md
 	@bash scripts/report-cycle.sh
 
-lint: ## shellcheck on scripts, yamllint on YAML (needs both installed)
+lint: shellcheck yamllint kubeconform ## All static checks (CI runs the same three targets)
+
+shellcheck: ## shellcheck on every script
 	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh attacks/*.sh
-	yamllint cluster app hardening tests
+
+yamllint: ## yamllint on every YAML file of the repo, including .github
+	yamllint .
+
+kubeconform: ## Validate the rendered manifests against the Kubernetes schemas; the skip list must match
+	@bash tests/kubeconform-check.sh
 
 test: lint ## Lint, offline logic tests, then the live checks of the current state, ending with the attack contract
 	@bash tests/lib-test.sh
