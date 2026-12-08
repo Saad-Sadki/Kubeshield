@@ -21,7 +21,7 @@ The value is the proof. Anyone can install Kyverno from a tutorial. This repo sh
 - Why a default Kubernetes cluster lets every pod reach every other pod
 - How to turn security rules into code with automated tests
 
-**Resume line (adjust the number to what you actually build):** *Built and red-teamed a hardened Kubernetes baseline (RBAC, Pod Security Standards, Cilium default-deny networking, Kyverno admission policies, API audit logging) with an automated attack suite showing eight attack paths allowed in the default cluster and blocked after hardening.*
+**Resume line (adjust the number to what you actually build):** *Built and red-teamed a hardened Kubernetes baseline (RBAC, Pod Security Standards, Cilium default-deny networking, Kyverno admission policies, API audit logging) with an automated attack suite showing eight attack paths allowed in a deliberately misconfigured baseline and blocked after hardening.*
 
 ## Rules for Claude Code
 

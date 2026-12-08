@@ -26,12 +26,12 @@ once hardened.
 
 ```mermaid
 flowchart TD
-    req["Request to the API server"] --> authn["1. Authentication: who are you?"]
-    authn --> rbac["2. RBAC: may you do this? (attacks 01, 03, 08)"]
-    rbac --> mutate["3. Mutating admission: Kyverno adds the owner label"]
-    mutate --> psa["4. Pod Security restricted (attacks 02, 07)"]
-    psa --> kyv["5. Kyverno validating policies (attack 06)"]
-    kyv --> etcd[("6. etcd: the object now exists")]
+    req["Request to the API server"] --> authn["Step 1: Authentication: who are you?"]
+    authn --> rbac["Step 2: RBAC: may you do this? (attacks 01, 03, 08)"]
+    rbac --> mutate["Step 3: Mutating admission: Kyverno adds the owner label"]
+    mutate --> psa["Step 4: Pod Security restricted (attacks 02, 07)"]
+    psa --> kyv["Step 5: Kyverno validating policies (attack 06)"]
+    kyv --> etcd[("Step 6: etcd: the object now exists")]
     etcd --> run["Scheduler and kubelet start the pod"]
     run --> net["At runtime: Cilium enforces NetworkPolicy (attacks 04, 05)"]
 ```
