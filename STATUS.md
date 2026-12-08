@@ -3,7 +3,7 @@
 Last updated: 2026-12-08 (session 10)
 
 ## Current phase
-Phase 8: Documentation and publication. State: in progress (acceptance test passed; publishing steps remain)
+Phase 8: Documentation and publication. State: in progress (acceptance test passed, v1.0.0 published; demo recording and repo pin remain)
 
 ## Done
 - Phase 0: acceptance test passed (2026-10-26)
@@ -19,14 +19,15 @@ Phase 8: Documentation and publication. State: in progress (acceptance test pass
 - Full `README.md`, `docs/architecture.md`, `docs/threat-model.md`; the 10 decision records already covered the 5 to 8 asked
 - `docs/concepts.md` (local only): check questions of Phases 2 to 8 answered **by Claude at the owner's request**, not in the owner's words
 - **Acceptance test passed:** fresh clone from GitHub in WSL with a clean PATH, the five README commands (plus `make down` first, to remove the old cluster): 8/8 ALLOWED, then 8/8 BLOCKED, kubescape 46.6% -> 79.4%, about 6 minutes. `make test` passed there and on the working tree. The clone held the code before the README commit; only docs differ. Not tried by a person new to the repo
+- Pushed to `main`: CI run #15 green (https://github.com/Saad-Sadki/Kubeshield/actions/runs/48033263144). The commit after it changes only this file and carries the tag `v1.0.0`
+- Resume line in `PROJECT.md` now says "allowed in a deliberately misconfigured baseline"; `docs/linkedin-scoreboard.png` drawn from the committed results
 
 ## Decisions
 - ATT&CK mapping checked on attack.mitre.org (2026-12-08): attack 03 is T1098.006, although `PROJECT.md` says there is no exact technique; T1048 does not list Containers as a platform
 
 ## Problems and open questions
-- Not pushed yet
+- The Mermaid diagrams in `README.md` and `docs/architecture.md` were **not previewed**: rendering was blocked by the Claude Code permission mode. Step labels changed from "1." to "Step 1:" as a precaution. Look at both pages on GitHub
 - `docs/concepts.md` is gitignored (owner's choice, earlier commits still contain it), but the definition of done expects the answers in the repo
-- The resume line in `PROJECT.md` says "allowed in the default cluster". The baseline is deliberately misconfigured, not a default cluster: reword before using it
 - Possible weakness, not reproduced: `frontend` and `backend` have no readiness probe, so right after a rollout a `closed` cell towards them could mean "not listening yet"
 - The cluster job depends on the internet (image pulls, quay.io, the unpinned kubescape framework) and the baseline uses `latest` images, so it can break without any change in the repo
 - A push to a branch with an open pull request runs both CI jobs twice
@@ -40,4 +41,4 @@ Phase 8: Documentation and publication. State: in progress (acceptance test pass
 - Gaps left open after hardening (`docs/threat-model.md`), marked there as read from the configuration, not tested
 
 ## Next
-- Owner: push, close PR #1 without merging and delete branch `test/delete-default-deny`, record the 2 to 3 minute demo and link it in the README, tag `v1.0.0`, pin the repo, add the resume line
+- Owner: check the diagrams on GitHub, close PR #1 without merging and delete branch `test/delete-default-deny`, record the 2 to 3 minute demo and link it in the README, pin the repo, add the resume line to the CV
